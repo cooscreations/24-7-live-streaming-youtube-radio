@@ -1,0 +1,33 @@
+#!/bin/bash
+# systemd ExecStart: stream the playlists radio-prestart just wrote.
+#   video.txt  (normalised clips, ID already burned in) --+
+#   banners.mov (transparent lower-thirds, looped)       --+-> overlay -> captions (titles.ass) -> H.264
+#   audio.txt  (songs + jingles + exclusives)            -----------------------------------------> AAC
+# OUTPUT overrides the destination, e.g. OUTPUT=/tmp/test.flv DURATION=120 radio-run
+set -euo pipefail
+source "$(dirname "$0")/radio-common.sh"
+
+if [ -z "${OUTPUT:-}" ]; then
+  [ -n "${YT_STREAM_KEY:-}" ] || { echo "YT_STREAM_KEY not set (systemd EnvironmentFile)" >&2; exit 1; }
+  OUTPUT="${RTMP_URL:-rtmp://a.rtmp.youtube.com/live2}/$YT_STREAM_KEY"
+fi
+LIMIT=(); [ -n "${DURATION:-}" ] && LIMIT=(-t "$DURATION")
+
+BANNER_IN=(); GRAPH="[0:v]null[bg];"
+if [ -f "$STREAM/banners.mov" ]; then
+  BANNER_IN=(-stream_loop -1 -i "$STREAM/banners.mov")
+  GRAPH="[0:v][2:v]overlay=x=10:y=H-h-6:eof_action=repeat[bg];"
+fi
+GRAPH+="[bg]subtitles=filename=$STREAM/titles.ass:fontsdir=$FONTS,format=yuv420p[v]"
+printf '%s' "$GRAPH" > "$STREAM/graph.txt"
+
+exec /usr/bin/ffmpeg -hide_banner -nostdin -loglevel warning \
+  -re -stream_loop -1 -f concat -safe 0 -i "$STREAM/video.txt" \
+  -stream_loop -1 -f concat -safe 0 -i "$STREAM/audio.txt" \
+  "${BANNER_IN[@]}" \
+  -filter_complex_script "$STREAM/graph.txt" \
+  -map '[v]' -map 1:a:0 \
+  -c:v libx264 -preset veryfast -b:v "${VIDEO_BITRATE:-2800k}" -maxrate "${VIDEO_BITRATE:-2800k}" -bufsize 5600k \
+  -g 60 -r 30 -pix_fmt yuv420p -c:a aac -b:a "${AUDIO_BITRATE:-128k}" -ar 44100 \
+  -stats_period 5 -progress "$STREAM/progress.log" \
+  "${LIMIT[@]}" -f flv "$OUTPUT"

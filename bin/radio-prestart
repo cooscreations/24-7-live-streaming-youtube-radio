@@ -1,0 +1,356 @@
+#!/usr/bin/env python3
+"""Run before every stream start (systemd ExecStartPre).
+
+1. Works out how far the previous run got (FFmpeg's own progress counter, not the clock),
+   and moves the deck bookmarks past every item that finished. An item cut off by a
+   restart is NOT counted: it plays again, from the top, first thing.
+2. Deals new shuffled decks only when the current one is empty ("shuffled deck":
+   every song plays exactly once before any song repeats; no back-to-back repeat
+   across a reshuffle).
+3. Builds the next PROGRAMME_HOURS of audio: main songs from the deck, a jingle every
+   JINGLE_EVERY songs in fixed rotation, and an exclusive whenever another main song
+   would push the gap between exclusives past EXCLUSIVE_EVERY_MIN.
+4. Writes audio.txt, video.txt, titles.ass (song/artist captions) and programme.json,
+   and appends finished items to logs/played.log.
+"""
+import json
+import os
+import random
+import re
+import subprocess
+import sys
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+RNG = random.SystemRandom()  # OS entropy: every shuffle order equally likely
+
+ROOT = Path(os.environ.get("RADIO_ROOT", Path.home() / "live"))
+APP = Path(__file__).resolve().parent.parent
+CONF_PATH = Path(os.environ.get("RADIO_CONF", ROOT / "radio.conf"))
+STREAM = ROOT / "stream"
+STATE_DIR = STREAM / "state"
+LOGS = STREAM / "logs"
+STATE_FILE = STATE_DIR / "state.json"
+PROGRAMME_FILE = STATE_DIR / "programme.json"
+CACHE_FILE = STATE_DIR / "probe-cache.json"
+PROGRESS = STREAM / "progress.log"
+PLAYED_LOG = LOGS / "played.log"
+
+
+def load_conf(path):
+    conf = {}
+    for line in path.read_text().splitlines():
+        m = re.match(r"^([A-Z_][A-Z0-9_]*)=(.*)$", line.strip())
+        if m:
+            conf[m.group(1)] = m.group(2).strip().strip('"')
+    return conf
+
+
+C = load_conf(CONF_PATH)
+JINGLE_EVERY = int(C.get("JINGLE_EVERY", 3))
+JINGLE_ORDER = [s.strip().lower() for s in C.get("JINGLE_ORDER", "").split(",") if s.strip()]
+EXCL_EVERY = float(C.get("EXCLUSIVE_EVERY_MIN", 60)) * 60
+JINGLE_BEFORE_EXCL = C.get("JINGLE_BEFORE_EXCLUSIVE", "1") == "1"
+EXCL_ARTIST = C.get("EXCLUSIVE_ARTIST", "")
+HOURS = float(C.get("PROGRAMME_HOURS", 6))
+TITLE_S = float(C.get("TITLE_SECONDS", 8))
+FADE_MS = int(float(C.get("FADE_SECONDS", 0.5)) * 1000)
+TITLE_SIZE = float(C.get("TITLE_SIZE", 42))
+ARTIST_SIZE = float(C.get("ARTIST_SIZE", 28))
+AD_EVERY = int(C.get("AD_EVERY_CLIPS", 20))
+
+
+# ---------------------------------------------------------------- media probing
+def load_json(path, default):
+    try:
+        return json.loads(path.read_text())
+    except (FileNotFoundError, json.JSONDecodeError):
+        return default
+
+
+def save_json(path, data):
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(data, indent=1, ensure_ascii=False))
+    tmp.replace(path)
+
+
+CACHE = load_json(CACHE_FILE, {})
+
+
+def probe(path):
+    """Duration as the concat demuxer sees it (container duration) plus ID3 title/artist."""
+    st = path.stat()
+    key = str(path)
+    c = CACHE.get(key)
+    if c and c["size"] == st.st_size and c["mtime"] == int(st.st_mtime):
+        return c
+    out = subprocess.run(
+        ["ffprobe", "-v", "error", "-show_entries", "format=duration:format_tags=title,artist",
+         "-of", "json", str(path)], capture_output=True, text=True, check=True)
+    fmt = json.loads(out.stdout)["format"]
+    tags = {k.lower(): v for k, v in fmt.get("tags", {}).items()}
+    title, artist = tags.get("title", "").strip(), tags.get("artist", "").strip()
+    if not title:  # Epidemic Sound file names: "ES_Title - Artist.mp3"
+        stem = re.sub(r"^ES_", "", path.stem)
+        title, _, artist2 = stem.rpartition(" - ")
+        title, artist = (title or stem), (artist or artist2)
+    c = {"size": st.st_size, "mtime": int(st.st_mtime), "duration": float(fmt["duration"]),
+         "title": title, "artist": artist}
+    CACHE[key] = c
+    return c
+
+
+def pool(sub):
+    return sorted(str(p) for p in (ROOT / "audio" / sub).glob("*.mp3"))
+
+
+def jingles():
+    files = pool("jingles")
+
+    def rank(f):
+        name = Path(f).name.lower()
+        # "female" contains "male": test longer keys first, but rank by configured position.
+        for key in sorted(JINGLE_ORDER, key=len, reverse=True):
+            if key in name:
+                return (JINGLE_ORDER.index(key), name)
+        return (len(JINGLE_ORDER), name)
+    return sorted(files, key=rank)
+
+
+# ---------------------------------------------------------------- decks
+def deal(files, last, deck_no):
+    order = list(files)
+    RNG.shuffle(order)
+    if len(order) > 1 and order[0] == last:  # no back-to-back repeat across a reshuffle
+        k = RNG.randrange(1, len(order))
+        order[0], order[k] = order[k], order[0]
+    return [{"f": f, "deck": deck_no} for f in order]
+
+
+def top_up(deck, files, need_seconds=None, need_items=None):
+    """Deal whole new decks onto the end of the queue until it covers the need."""
+    def covered():
+        if need_items is not None and len(deck["queue"]) < need_items:
+            return False
+        if need_seconds is not None and sum(probe(Path(i["f"]))["duration"] for i in deck["queue"]) < need_seconds:
+            return False
+        return True
+    while files and not covered():
+        deck["deck_no"] += 1
+        last = deck["queue"][-1]["f"] if deck["queue"] else deck.get("last")
+        deck["queue"] += deal(files, last, deck["deck_no"])
+        log_event(f"dealt deck {deck['deck_no']} ({len(files)} tracks) for {deck['name']}")
+
+
+def log_event(msg):
+    LOGS.mkdir(parents=True, exist_ok=True)
+    with open(LOGS / "scheduler.log", "a") as fh:
+        fh.write(f"{now_str()}  {msg}\n")
+
+
+def now_str(dt=None):
+    return (dt or datetime.now(timezone.utc)).strftime("%Y-%m-%d %H:%M:%S")
+
+
+# ---------------------------------------------------------------- the clock
+def next_item(st, jfiles, simulate=True):
+    """Decide the next item from state. Pure: does not modify st."""
+    main_q, excl_q = st["main"]["queue"], st["exclusive"]["queue"]
+    jdur = max((probe(Path(j))["duration"] for j in jfiles), default=0)
+    next_main = probe(Path(main_q[0]["f"]))["duration"] if main_q else 0
+    excl_due = bool(excl_q) and (
+        st["since_excl"] + next_main + (jdur if st["songs_since_jingle"] + 1 >= JINGLE_EVERY else 0) > EXCL_EVERY
+        or not main_q)
+    if jfiles and (st["songs_since_jingle"] >= JINGLE_EVERY or
+                   (excl_due and JINGLE_BEFORE_EXCL and st["songs_since_jingle"] > 0)):
+        return {"kind": "jingle", "f": jfiles[st["jingle_next"] % len(jfiles)],
+                "jidx": st["jingle_next"] % len(jfiles)}
+    if excl_due:
+        return {"kind": "exclusive", **excl_q[0]}
+    if main_q:
+        return {"kind": "main", **main_q[0]}
+    raise SystemExit("no songs in audio/main or audio/exclusive")
+
+
+def apply(st, item, dur):
+    """Advance state past a finished item."""
+    k = item["kind"]
+    if k == "jingle":
+        st["jingle_next"] = item["jidx"] + 1
+        st["songs_since_jingle"] = 0
+        st["since_excl"] += dur
+        return
+    deck = st["main" if k == "main" else "exclusive"]
+    q = deck["queue"]
+    idx = next((i for i, e in enumerate(q) if e["f"] == item["f"] and e["deck"] == item["deck"]), None)
+    if idx is not None:
+        q.pop(idx)
+    deck["last"] = item["f"]
+    st["songs_since_jingle"] += 1
+    st["since_excl"] = dur if k == "exclusive" else st["since_excl"] + dur
+
+
+def new_state():
+    return {
+        "main": {"name": "main", "queue": [], "deck_no": 0, "last": None},
+        "exclusive": {"name": "exclusive", "queue": [], "deck_no": 0, "last": None},
+        "jingle_next": 0,
+        "songs_since_jingle": JINGLE_EVERY,   # open the station with a jingle...
+        "since_excl": EXCL_EVERY,             # ...followed by an exclusive
+    }
+
+
+# ---------------------------------------------------------------- previous run
+def played_seconds():
+    """Last out_time FFmpeg reported for the previous run (written every few seconds)."""
+    try:
+        vals = re.findall(r"^out_time_us=(\d+)", PROGRESS.read_text(), re.M)
+        return int(vals[-1]) / 1e6 if vals else 0.0
+    except FileNotFoundError:
+        return 0.0
+
+
+def consume_previous(st):
+    prog = load_json(PROGRAMME_FILE, None)
+    if not prog:
+        return
+    played = played_seconds()
+    start = datetime.fromisoformat(prog["started"])
+    done = 0
+    with open(PLAYED_LOG, "a") as fh:
+        for it in prog["items"]:
+            if it["end"] > played + 0.5:
+                break
+            if not Path(it["f"]).exists() and it["kind"] != "jingle":
+                pass  # file removed since; still advance past it
+            apply(st, it, it["end"] - it["start"])
+            done += 1
+            when = now_str(start + timedelta(seconds=it["start"]))
+            label = f"{it.get('title', '')} — {it.get('artist', '')}" if it["kind"] != "jingle" else Path(it["f"]).stem
+            deck = f"deck {it['deck']}" if "deck" in it else "-"
+            fh.write(f"{when}\t{it['kind']}\t{deck}\t{label}\t{Path(it['f']).name}\n")
+    cut = prog["items"][done]["title"] if done < len(prog["items"]) and "title" in prog["items"][done] else None
+    log_event(f"previous run played {played:.0f}s: {done} items finished"
+              + (f"; '{cut}' was cut off and replays first" if cut and played > 0 else ""))
+    if PROGRESS.exists():
+        PROGRESS.replace(LOGS / "progress.prev.log")
+
+
+def drop_missing(deck):
+    before = len(deck["queue"])
+    deck["queue"] = [e for e in deck["queue"] if Path(e["f"]).exists()]
+    if len(deck["queue"]) != before:
+        log_event(f"{deck['name']}: dropped {before - len(deck['queue'])} missing files from the deck")
+
+
+# ---------------------------------------------------------------- outputs
+def concat_line(path):
+    return "file '" + str(path).replace("'", "'\\''") + "'\n"
+
+
+def ass_time(s):
+    cs = int(round(s * 100))
+    return f"{cs // 360000}:{cs // 6000 % 60:02d}:{cs // 100 % 60:02d}.{cs % 100:02d}"
+
+
+def ass_text(s):
+    return s.replace("\\", "/").replace("{", "(").replace("}", ")").replace("\n", " ")
+
+
+def write_ass(items, path):
+    # libass sizes fonts by ascender+descender; x1.21 matches drawtext's em size for Inter.
+    ts, as_ = round(TITLE_SIZE * 1.21), round(ARTIST_SIZE * 1.21)
+    rule_y = 36 + round(TITLE_SIZE * 1.21) + 2
+    head = f"""[Script Info]
+ScriptType: v4.00+
+PlayResX: 1280
+PlayResY: 720
+WrapStyle: 2
+ScaledBorderAndShadow: yes
+
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: Title,Inter Display Light,{ts},&H00FFFFFF,&H00FFFFFF,&H00000000,&H26000000,0,0,0,0,100,100,0,0,1,0,2,7,0,0,0,1
+Style: Artist,Inter Display ExtraLight,{as_},&H1AFFFFFF,&H1AFFFFFF,&H00000000,&H26000000,0,0,0,0,100,100,0,0,1,0,1,7,0,0,0,1
+Style: Rule,Inter Display Light,10,&H80FFFFFF,&H80FFFFFF,&H00000000,&HFF000000,0,0,0,0,100,100,0,0,1,0,0,7,0,0,0,1
+
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+"""
+    lines = [head]
+    for it in items:
+        if it["kind"] == "jingle":
+            continue
+        a, b = ass_time(it["start"]), ass_time(min(it["start"] + TITLE_S, it["end"]))
+        f = f"\\fad({FADE_MS},{FADE_MS})"
+        lines.append(f"Dialogue: 0,{a},{b},Title,,0,0,0,,{{{f}\\pos(40,30)}}{ass_text(it['title'])}\n")
+        lines.append(f"Dialogue: 0,{a},{b},Rule,,0,0,0,,{{{f}\\pos(40,{rule_y})\\p1}}m 0 0 l 250 0 l 250 1 l 0 1{{\\p0}}\n")
+        lines.append(f"Dialogue: 0,{a},{b},Artist,,0,0,0,,{{{f}\\pos(42,{rule_y + 5})}}{ass_text(it['artist'])}\n")
+    path.write_text("".join(lines))
+
+
+def build_video_playlist():
+    ready = STREAM / "video_ready"
+    clips = sorted(str(p) for p in (ready / "main").glob("*.mp4"))
+    ads = sorted(str(p) for p in (ready / "ads").glob("*.mp4"))
+    if not clips:
+        raise SystemExit("no clips in stream/video_ready/main: run radio-normalise")
+    RNG.shuffle(clips)
+    out, ad_i = [], 0
+    for n, c in enumerate(clips, 1):
+        out.append(concat_line(c))
+        if ads and AD_EVERY and n % AD_EVERY == 0:
+            out.append(concat_line(ads[ad_i % len(ads)]))
+            ad_i += 1
+    (STREAM / "video.txt").write_text("".join(out))
+    return len(clips), ad_i
+
+
+# ---------------------------------------------------------------- main
+def main():
+    for d in (STATE_DIR, LOGS):
+        d.mkdir(parents=True, exist_ok=True)
+    st = load_json(STATE_FILE, None) or new_state()
+
+    consume_previous(st)
+
+    main_files, excl_files, jfiles = pool("main"), pool("exclusive"), jingles()
+    for deck in (st["main"], st["exclusive"]):
+        drop_missing(deck)
+    horizon = HOURS * 3600
+    top_up(st["main"], main_files, need_seconds=horizon + 3600)
+    top_up(st["exclusive"], excl_files, need_items=int(HOURS * 3600 / EXCL_EVERY) + 2)
+    save_json(STATE_FILE, st)  # decks persisted before we plan against them
+
+    # Plan the programme on a copy of the state.
+    sim = json.loads(json.dumps(st))
+    items, t = [], 0.0
+    while t < horizon:
+        it = next_item(sim, jfiles)
+        meta = probe(Path(it["f"]))
+        dur = meta["duration"]
+        rec = {**it, "start": round(t, 3), "end": round(t + dur, 3)}
+        if it["kind"] != "jingle":
+            rec["title"] = meta["title"]
+            rec["artist"] = EXCL_ARTIST if (it["kind"] == "exclusive" and EXCL_ARTIST) else meta["artist"]
+        items.append(rec)
+        apply(sim, it, dur)
+        t += dur
+
+    (STREAM / "audio.txt").write_text("".join(concat_line(i["f"]) for i in items))
+    write_ass(items, STREAM / "titles.ass")
+    save_json(PROGRAMME_FILE, {"started": datetime.now(timezone.utc).isoformat(), "items": items})
+    save_json(CACHE_FILE, CACHE)
+    nclips, nads = build_video_playlist()
+
+    m = st["main"]
+    left = sum(1 for e in m["queue"] if e["deck"] == m["queue"][0]["deck"]) if m["queue"] else 0
+    kinds = {k: sum(1 for i in items if i["kind"] == k) for k in ("main", "exclusive", "jingle")}
+    log_event(f"programme {t / 3600:.1f} h: {kinds['main']} main, {kinds['exclusive']} exclusive, "
+              f"{kinds['jingle']} jingles; deck {m['queue'][0]['deck'] if m['queue'] else '-'} has {left} songs left; "
+              f"video {nclips} clips + {nads} ads")
+    print((LOGS / "scheduler.log").read_text().splitlines()[-1])
+
+
+if __name__ == "__main__":
+    main()

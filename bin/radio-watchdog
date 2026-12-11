@@ -1,0 +1,15 @@
+#!/bin/bash
+# Cron, every minute: if FFmpeg's frame counter hasn't moved since last check, restart the service.
+source "$(dirname "$0")/radio-common.sh"
+SERVICE="${SERVICE:-ytstream}"
+STATE="$STREAM/logs/.last_frame"
+current=$(grep '^frame=' "$STREAM/progress.log" 2>/dev/null | tail -1 | cut -d= -f2)
+[ -z "$current" ] && exit 0
+last=$(cat "$STATE" 2>/dev/null || echo -1)
+if [ "$current" = "$last" ]; then
+  echo "$(date -Iseconds) STALLED at frame $current - forcing restart" >> "$STREAM/logs/stalls.log"
+  sudo systemctl restart "$SERVICE"
+  rm -f "$STATE"
+else
+  echo "$current" > "$STATE"
+fi

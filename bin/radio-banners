@@ -1,0 +1,37 @@
+#!/bin/bash
+# Build stream/banners.mov: one transparent "banner track" exactly BANNER_CYCLE_SEC long,
+# with each green-screen lower-third from video/banners keyed out and placed at an even slot.
+# The live stream loops it as an overlay, so banners rotate FB -> IG -> YT on a fixed cadence
+# with no per-frame chroma keying at stream time.
+#   e.g. cycle 1800 s, 3 banners -> one banner every 10 min, each platform every 30 min.
+set -euo pipefail
+source "$(dirname "$0")/radio-common.sh"
+
+CYCLE="${BANNER_CYCLE_SEC:-1800}"; SCALE="${BANNER_SCALE:-0.7}"
+# Source banners are 1280x720 green screen with the lower-third in the bottom-left 680x180.
+CROP="crop=680:180:0:540"
+W=$(awk -v s="$SCALE" 'BEGIN{w=int(680*s); print w-w%2}'); H=$(awk -v s="$SCALE" 'BEGIN{h=int(180*s); print h-h%2}')
+
+files=()
+IFS=',' read -ra order <<<"${BANNER_ORDER:-FB,IG,YT}"
+for p in "${order[@]}"; do for f in "$RADIO_ROOT"/video/banners/"$p"*.mp4; do [ -e "$f" ] && files+=("$f"); done; done
+[ ${#files[@]} -gt 0 ] || { echo "no banners in video/banners"; exit 0; }
+n=${#files[@]}; slot=$(( CYCLE / n ))
+
+inputs=(-f lavfi -i "color=c=black@0.0:s=${W}x${H}:r=30:d=$CYCLE,format=rgba")
+graph=""; last="[0:v]"
+for i in "${!files[@]}"; do
+  at=$(( slot * i + slot / 2 ))
+  inputs+=(-i "${files[$i]}")
+  j=$((i+1))
+  graph+="[$j:v]fps=30,$CROP,chromakey=0x00B800:0.15:0.08,despill=type=green,scale=$W:$H:flags=lanczos,format=rgba,setpts=PTS-STARTPTS+$at/TB[b$j];"
+  graph+="${last}[b$j]overlay=eof_action=pass:format=rgb[o$j];"
+  last="[o$j]"
+  echo "banner $(basename "${files[$i]}") at +${at}s of every ${CYCLE}s"
+done
+graph="${graph%;}"; graph="${graph%\[o$n\]}[v]"
+
+nice -n 19 ffmpeg -nostdin -v error -y "${inputs[@]}" -filter_complex "$graph" -map '[v]' -t "$CYCLE" \
+  -c:v qtrle -pix_fmt argb "$STREAM/banners.part.mov"
+mv "$STREAM/banners.part.mov" "$STREAM/banners.mov"
+echo "wrote $STREAM/banners.mov (${W}x${H}, ${CYCLE}s, $(du -h "$STREAM/banners.mov" | cut -f1))"

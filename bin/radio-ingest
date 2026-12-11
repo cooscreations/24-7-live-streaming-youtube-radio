@@ -1,0 +1,28 @@
+#!/bin/bash
+# Sort new files dropped into queue/ into the station folders by name:
+#   *soundbyte*.mp3 -> audio/jingles     *exclusive*.mp3 -> audio/exclusive
+#   other .mp3      -> audio/main        FB-*/IG-*/YT-*.mp4 -> video/banners
+#   other .mp4      -> video/main
+# Then normalises new video, rebuilds banners if they changed and refreshes media lists.
+# New songs join the NEXT shuffled deck; the current deck is never reshuffled mid-way.
+set -euo pipefail
+source "$(dirname "$0")/radio-common.sh"
+Q="$RADIO_ROOT/queue"; moved=0; banners=0
+shopt -s nullglob
+for f in "$Q"/*; do
+  n="$(basename "$f")"
+  case "$n" in
+    *soundbyte*.mp3) d=audio/jingles ;;
+    *exclusive*.mp3) d=audio/exclusive ;;
+    *.mp3)           d=audio/main ;;
+    FB-*.mp4|IG-*.mp4|YT-*.mp4) d=video/banners; banners=1 ;;
+    *.mp4)           d=video/main ;;
+    *) echo "skip (unknown type): $n"; continue ;;
+  esac
+  if [ -e "$RADIO_ROOT/$d/$n" ]; then echo "skip (already in $d): $n"; continue; fi
+  mv -n "$f" "$RADIO_ROOT/$d/"; echo "$d <- $n"; moved=$((moved+1))
+done
+echo "$moved file(s) moved"
+"$RADIO_APP/bin/radio-normalise"
+[ $banners = 1 ] && "$RADIO_APP/bin/radio-banners"
+echo "Done. Changes go on air at the next (re)start."

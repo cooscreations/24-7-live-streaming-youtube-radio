@@ -1,0 +1,39 @@
+# Beats & Grooves 24/7 radio: station settings.
+# Copy to $RADIO_ROOT/radio.conf and edit. Plain KEY=value, read by bash and Python.
+# The YouTube stream key is NOT set here: it comes from the systemd EnvironmentFile
+# (YT_STREAM_KEY) so it never lands in this repo or in a world-readable file.
+
+# --- Audio programme ---------------------------------------------------------
+# A jingle plays after this many songs (exclusives count as songs).
+JINGLE_EVERY=3
+# Jingles rotate in this fixed order (matched against the file name), never random.
+JINGLE_ORDER=female,male,couple
+# Guarantee an exclusive at least this often (minutes between exclusive starts).
+EXCLUSIVE_EVERY_MIN=60
+# Play a jingle straight before each exclusive (1 = yes).
+JINGLE_BEFORE_EXCLUSIVE=1
+# On-screen artist for every track in audio/exclusive (overrides the ID3 artist tag).
+EXCLUSIVE_ARTIST=Mark Clulow, Suno.ai
+# Hours of programme generated per start. Must exceed the planned restart interval.
+PROGRAMME_HOURS=6
+
+# --- On-screen text ----------------------------------------------------------
+TITLE_SECONDS=8
+FADE_SECONDS=0.5
+TITLE_SIZE=42
+ARTIST_SIZE=28
+VIDEO_ID_SIZE=15
+VIDEO_ID_SECONDS=8
+
+# --- Video -------------------------------------------------------------------
+# Insert the next clip from video/ads after this many content clips.
+AD_EVERY_CLIPS=20
+# Social banners (video/banners): one plays every BANNER_CYCLE_SEC / number-of-banners.
+BANNER_CYCLE_SEC=1800
+BANNER_ORDER=FB,IG,YT
+BANNER_SCALE=0.7
+
+# --- Output ------------------------------------------------------------------
+VIDEO_BITRATE=2800k
+AUDIO_BITRATE=128k
+RTMP_URL=rtmp://a.rtmp.youtube.com/live2

@@ -1,76 +1,144 @@
-# 24/7 YouTube Stream — Setup & Ops Notes
+# Beats & Grooves: 24/7 YouTube radio
 
-FFmpeg-only pipeline running on an Ubuntu VPS — no OBS, no GUI, no VNC. FFmpeg loops local video/audio files and pushes directly to YouTube's RTMP ingest as a `systemd` service, so it survives reboots and crashes unattended.
+An FFmpeg-only 24/7 music stream on an Ubuntu VPS: no OBS, no GUI. Stock footage plays in a shuffled loop under
+a music programme with on-screen song captions, a video ID, rotating social banners, branded jingles and
+guaranteed airtime for exclusive tracks. It runs as a `systemd` service and survives crashes, restarts and reboots
+without losing its place in the playlist.
 
-> ⚠️ **Do not commit your real YouTube stream key to this repo.** Treat it like a password — this doc uses `<STREAM_KEY>` as a placeholder throughout. Regenerate it from YouTube Studio → Go Live → Stream Settings if it's ever exposed.
+> ⚠️ **Never commit the YouTube stream key.** It lives in `/etc/ytstream.env` (root, mode 600) as `YT_STREAM_KEY`.
+> If it is ever exposed, reset it in YouTube Studio → Go Live → Stream settings.
 
-## Architecture
+## What viewers see and hear
 
-- **Video**: raw clips in `/home/ccadmin/live/video/*.mp4` (mixed formats) → normalized once to consistent 1280x720/30fps/H.264 in `/home/ccadmin/live/stream/video_normalized/`. Marketing/brand clips live in `/home/ccadmin/live/video/_excluded/` and are kept out of rotation, except one bumper (`coos_icon_square_intro-logo_smoke.mp4`) inserted every 20 clips.
-- **Audio**: Epidemic Sound tracks in `/home/ccadmin/live/audio/house/*.mp3`, used as-is.
-- **Playlists**: `/home/ccadmin/live/stream/video.txt` and `audio.txt` — FFmpeg concat-demuxer file lists, each looped independently forever (`-stream_loop -1`), so video and audio cycle at their own lengths rather than being forced to restart together.
-- **Output**: single FFmpeg process muxes both into FLV and pushes to `rtmp://a.rtmp.youtube.com/live2/<STREAM_KEY>`.
-- **Service**: `/etc/systemd/system/ytstream.service`, runs as user `ccadmin`, `Restart=always`.
+| Element | Behaviour |
+|---|---|
+| Music | Shuffled-deck rotation: **every song plays exactly once before any song repeats**, then a fresh shuffle |
+| Exclusives | One Beats & Grooves exclusive **at least every 60 minutes**, preceded by a jingle; exclusives have their own shuffled deck |
+| Jingles | After every 3 songs, in fixed rotation female → male → couple |
+| Song caption | Top-left, title over a hairline over artist, fades in for 0.5 s, 8 s total, thin Inter Display with a soft drop shadow |
+| Video ID | Bottom-right `🎦 203624-921842014`, faint, fades in at the start of every clip for 8 s, then out |
+| Social banners | Facebook → Instagram → YouTube lower-thirds, one every 10 min (each platform every 30 min), 70% size |
+| Ads | Coos Creations logo bumper after every 20 clips |
 
-## Rebuilding after adding new files
+All timings live in `radio.conf` (see [`config/radio.conf.example`](config/radio.conf.example)).
 
-```bash
-# Video (re-normalize + rebuild playlist with bumper every 20 clips)
-for f in /home/ccadmin/live/video/*.mp4; do
-  name=$(basename "$f")
-  ffmpeg -i "$f" -vf "scale=1280:720:force_original_aspect_ratio=decrease,pad=1280:720:(ow-iw)/2:(oh-ih)/2,fps=30" \
-    -c:v libx264 -preset medium -crf 21 -pix_fmt yuv420p -an \
-    "/home/ccadmin/live/stream/video_normalized/$name"
-done
+## Layout
 
-# Audio playlist (escapes apostrophes in filenames — Epidemic Sound titles often have them)
-cd /home/ccadmin/live/audio/house
-> /home/ccadmin/live/stream/audio.txt
-for f in *.mp3; do
-  escaped=$(printf '%s' "$PWD/$f" | sed "s/'/'\\\\''/g")
-  echo "file '$escaped'" >> /home/ccadmin/live/stream/audio.txt
-done
-
-sudo systemctl restart ytstream
+```
+$RADIO_ROOT/                 (default ~/live)
+├── radio.conf               station settings (from config/radio.conf.example)
+├── app/                     this repository
+├── queue/                   drop new files here, then run radio-ingest
+├── audio/
+│   ├── main/                Epidemic Sound tracks (rotation)
+│   ├── exclusive/           Beats & Grooves exclusives (Suno.ai)
+│   └── jingles/             branded sound bites
+├── video/
+│   ├── main/                Pixabay stock footage (rotation)
+│   ├── ads/                 brand bumpers
+│   ├── banners/             FB-/IG-/YT- green-screen lower-thirds
+│   └── _excluded/           kept, never played
+└── stream/                  generated: normalised video, playlists, captions, state, logs
 ```
 
-## The freeze issue — what we learned
+## How it works
 
-Stream would silently freeze on YouTube for hours (health indicator stayed "Excellent" throughout) while looking completely normal server-side (CPU active, frame count climbing, no crash). Root cause narrowed to a rare `[in#1/concat] Error retrieving a packet from demuxer: Operation not permitted` on the audio input, occurring roughly once per several hours of continuous runtime. **Ruled out**: corrupt source file, file-descriptor exhaustion, filesystem permissions, AppArmor denials. Best working theory: an isolated bad packet occasionally wedges YouTube's decoder on their end while our local encoder has no way to detect it — no local metric (CPU, frame count, bitrate) reflects this failure mode.
-
-**Three-layer defense now in place** (all in `crontab -l`):
-
-1. **Crash recovery** — `systemd Restart=always`, ~5s recovery on any FFmpeg crash (broken pipe, etc.)
-2. **Stall watchdog** — `watchdog.sh` runs every minute, force-restarts if the frame counter in `progress.log` hasn't advanced (a true hang)
-3. **Preventive restart** — full restart every 4 hours regardless, since a fresh RTMP connection clears the "silently wedged" freeze that nothing else can detect
-
-Worst-case downtime is now bounded to ~4 hours instead of unbounded/unnoticed.
-
-## Operations cheat sheet
-
-```bash
-sudo systemctl status ytstream              # current state
-sudo journalctl -u ytstream -f               # live logs
-sudo systemctl restart ytstream              # manual restart
-tail -20 /home/ccadmin/live/stream/logs/stalls.log     # watchdog-triggered restarts
-tail -20 /home/ccadmin/live/stream/logs/restarts.log   # every service start
-tail -f /home/ccadmin/live/stream/progress.log         # live frame/bitrate feed
-crontab -l                                   # confirm watchdog + preventive restart are active
+```
+radio-prestart (every start)          radio-run (FFmpeg, realtime)
+  read last run's progress   ──┐        video.txt ─► concat ─┐
+  advance deck bookmarks       │                             ├─ overlay ◄─ banners.mov (looped, transparent)
+  deal new deck if empty       ├──►     titles.ass ──────────┴─ subtitles ─► H.264 ─┐
+  plan 6 h: songs, jingles,    │        audio.txt ─► concat ───────────────► AAC ───┴─► FLV ─► YouTube RTMP
+  exclusives                 ──┘
 ```
 
-If it ever looks frozen, check the actual **public watch page** in an incognito window, not just Studio's dashboard — Studio's preview can occasionally lag behind actual state.
+* **Video IDs are burned in once**, when `radio-normalise` converts each clip to 1280×720/30 fps. They cost nothing
+  at stream time and can never drift from the clip.
+* **Banners are keyed once**, when `radio-banners` builds one transparent 30-minute banner track (QuickTime RLE).
+  The stream simply loops it as an overlay.
+* **Song captions are an ASS subtitle file** written by `radio-prestart` from the exact programme it plans, so each
+  caption starts with its song.
+* **The deck survives restarts.** Before each start, `radio-prestart` reads how much audio FFmpeg actually sent
+  (`out_time` in `progress.log`), marks every finished item as played and resumes from the first unfinished one.
+  A song cut off by a restart replays from the top; "played" always means "heard in full". See
+  [docs/scheduling.md](docs/scheduling.md).
 
-## Creating a new stream (e.g. a reggae channel)
+## Scripts (`bin/`)
 
-**VPS specs**: 8 vCore / 16GB RAM / 480GB NVMe, unlimited traffic on a 1Gbit/s port (IONOS VPS 8-16-480). The house stream measured at only **~72-74% of a single core** and **~280MB RAM** — roughly 9% of total CPU capacity. There's headroom for several more streams at the same settings, and unlimited traffic means bandwidth is a non-issue regardless of how many run concurrently. Reggae can run fully alongside house at matching 720p/2800kbps settings with no tradeoffs — no need to lower quality or choose replace-vs-alongside.
+| Script | Use |
+|---|---|
+| `radio-ingest` | Sort `queue/` into the folders by file name, normalise new video, rebuild banners |
+| `radio-normalise [--force]` | Convert clips in `video/main` and `video/ads` to stream-ready files (ID burned in for main) |
+| `radio-banners` | Build `stream/banners.mov` from `video/banners` |
+| `radio-prestart` | systemd `ExecStartPre`: advance decks, write `audio.txt`, `video.txt`, `titles.ass` |
+| `radio-run` | systemd `ExecStart`: the FFmpeg command. `OUTPUT=/tmp/t.flv DURATION=60 radio-run` makes a local test |
+| `radio-status` | Now playing, next four items, songs left in the deck, last finished |
+| `radio-watchdog` | Cron, every minute: restart if the frame counter stalls |
+| `radio-medialist <dir>` | Write the Markdown media lists in [`media/`](media/README.md) |
 
-Steps to stand up a second, independent stream:
+## Adding media
 
-1. **New YouTube live stream** in Studio → Go Live → get a new stream key + URL (same `rtmp://a.rtmp.youtube.com/live2/` endpoint, different key).
-2. **New folders**: `/home/ccadmin/live/video_reggae/`, `/home/ccadmin/live/audio/reggae/` — upload content via the same SFTP/FileZilla setup.
-3. **Normalize + build playlists** exactly as above, but into a separate path, e.g. `/home/ccadmin/live/stream_reggae/`.
-4. **New systemd service** — copy `ytstream.service` to `ytstream-reggae.service`, update all paths and the stream key, give it a distinct `ExecStart`.
-5. **New watchdog + cron entries** — copy `watchdog.sh` to `watchdog-reggae.sh` pointing at the new `progress.log`, and add its own `* * * * *` and `0 */4 * * *` cron lines targeting `ytstream-reggae`.
-6. `sudo systemctl daemon-reload && sudo systemctl enable --now ytstream-reggae`.
+```bash
+# upload to $RADIO_ROOT/queue (SFTP), then:
+~/live/app/bin/radio-ingest
+~/live/app/bin/radio-medialist ~/live/app/media   # refresh the lists, then commit them
+```
 
-Everything from the normalize script, apostrophe-escaping, bumper-insertion logic, and the three-layer resilience setup carries over directly — just duplicate the pattern under new names/paths per stream.
+New songs join at the **next** shuffle; the current deck is never reshuffled part-way through. New video clips
+join at the next restart.
+
+## Install / upgrade
+
+```bash
+git clone https://github.com/cooscreations/24-7-live-streaming-youtube-radio.git ~/live/app
+cp ~/live/app/config/radio.conf.example ~/live/radio.conf
+sudo install -m 600 -o root -g root /dev/null /etc/ytstream.env
+sudoedit /etc/ytstream.env                          # YT_STREAM_KEY=xxxx-xxxx-xxxx-xxxx-xxxx
+sudo cp ~/live/app/systemd/ytstream.service.example /etc/systemd/system/ytstream.service
+~/live/app/bin/radio-normalise && ~/live/app/bin/radio-banners
+sudo systemctl daemon-reload && sudo systemctl enable --now ytstream
+crontab -e                                          # lines from systemd/crontab.example
+```
+
+Needs FFmpeg with libx264, libfreetype and libass (Ubuntu's `ffmpeg` package has all three) and Python 3.10+.
+
+## Operations
+
+```bash
+~/live/app/bin/radio-status                      # now playing / next / deck
+systemctl status ytstream                        # service state
+journalctl -u ytstream -f                        # FFmpeg warnings
+tail -f ~/live/stream/logs/played.log            # every item heard in full: time, kind, deck, title
+tail ~/live/stream/logs/scheduler.log            # deals, resumes, programme summaries
+tail ~/live/stream/logs/stalls.log               # watchdog restarts
+```
+
+If the stream looks frozen, check the **public watch page** in a private window, not Studio's preview.
+
+## The silent-freeze history (why there is a 4-hourly restart)
+
+The stream used to freeze on YouTube for hours while everything looked normal on the server (CPU busy, frame count
+climbing, Studio health "Excellent"). The trigger was traced to a rare `[in#1/concat] Error retrieving a packet from
+demuxer: Operation not permitted` on the audio input, roughly once every few hours. A corrupt source file, file
+descriptor exhaustion, permissions and AppArmor were all ruled out. The working theory is that one bad packet wedges
+YouTube's decoder, and nothing local can detect that.
+
+The defence has three layers:
+
+1. `Restart=always`: FFmpeg crashes recover in about 5 s.
+2. `radio-watchdog`: a true hang (frame counter stops) restarts within 1 minute.
+3. A preventive restart every 4 hours gives a fresh RTMP connection, which clears the undetectable freeze. Since
+   the deck bookmark (2026-12), a restart no longer restarts the music from the top of the playlist.
+
+## Capacity
+
+On an 8-vCPU / 16 GB VPS, one 720p/2800 kbps stream with overlays uses about one core and about 350 MB RAM.
+There is room for several stations: copy `radio.conf`, use a different `RADIO_ROOT` and service name, and give
+the new service its own stream key file.
+
+## Licences
+
+Code: GPL-3.0 (see `LICENSE`). Inter Display font: SIL OFL 1.1 (`assets/licenses/`). The 🎦 icon is rendered
+from Noto Color Emoji (OFL 1.1). Music and footage are **not** in this repo. Epidemic Sound tracks need an active
+subscription with the YouTube channel cleared. Pixabay footage is under the Pixabay Content License. Suno.ai
+tracks: check Suno's current terms, because free-plan output has not been licensed for commercial use.

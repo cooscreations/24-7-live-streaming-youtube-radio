@@ -1,0 +1,21 @@
+# /etc/systemd/system/ytstream.service
+# The stream key lives in /etc/ytstream.env (root:root, mode 600) as YT_STREAM_KEY=xxxx.
+# systemd reads it as root and passes it to the service, so `systemctl show` never prints it.
+[Unit]
+Description=Beats & Grooves 24/7 YouTube radio
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=ccadmin
+Environment=RADIO_ROOT=/home/ccadmin/live
+EnvironmentFile=/etc/ytstream.env
+ExecStartPre=/bin/sh -c 'echo "$(date -Iseconds) STARTING" >> "$RADIO_ROOT/stream/logs/restarts.log"'
+ExecStartPre=/home/ccadmin/live/app/bin/radio-prestart
+ExecStart=/home/ccadmin/live/app/bin/radio-run
+Restart=always
+RestartSec=5
+Nice=-5
+
+[Install]
+WantedBy=multi-user.target

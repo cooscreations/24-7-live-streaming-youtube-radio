@@ -1,0 +1,28 @@
+#!/bin/bash
+# Quick health and now-playing view.
+source "$(dirname "$0")/radio-common.sh"
+SERVICE="${SERVICE:-ytstream}"
+echo "service: $(systemctl is-active "$SERVICE") since $(systemctl show "$SERVICE" -p ActiveEnterTimestamp --value)"
+grep -E '^(frame|fps|bitrate|out_time|speed)=' "$STREAM/progress.log" 2>/dev/null | tail -5 | tr '\n' ' '; echo
+python3 - "$STREAM" <<'PY'
+import json, re, sys
+from pathlib import Path
+s = Path(sys.argv[1])
+try:
+    prog = json.loads((s / "state/programme.json").read_text())
+    us = re.findall(r"^out_time_us=(\d+)", (s / "progress.log").read_text(), re.M)
+    t = int(us[-1]) / 1e6 if us else 0
+    items = prog["items"]
+    i = next(k for k, it in enumerate(items) if it["end"] > t)
+    for it in items[i:i + 5]:
+        tag = "NOW " if it is items[i] else "next"
+        name = f"{it.get('title', '')} — {it.get('artist', '')}" if it["kind"] != "jingle" else Path(it["f"]).stem
+        print(f"{tag} {it['kind']:<9} {name}")
+    st = json.loads((s / "state/state.json").read_text())
+    q = st["main"]["queue"]
+    if q:
+        print(f"main deck {q[0]['deck']}: {sum(1 for e in q if e['deck'] == q[0]['deck'])} songs still to play before reshuffle")
+except Exception as e:
+    print("no programme yet:", e)
+PY
+echo "last finished:"; tail -3 "$STREAM/logs/played.log" 2>/dev/null

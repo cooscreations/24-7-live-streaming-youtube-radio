@@ -1,0 +1,13 @@
+# Media is licensed: never commit it. Lists live in media/*.md.
+*.mp3
+*.mp4
+*.mov
+*.wav
+*.flv
+# Runtime state and secrets
+radio.conf
+*.env
+stream/
+state/
+logs/
+progress*.log

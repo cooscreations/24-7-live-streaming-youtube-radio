@@ -1,0 +1,65 @@
+#!/bin/bash
+# Normalise every clip once to 1280x720 / 30 fps / H.264, ready for the concat playlist.
+#   video/main -> stream/video_ready/main  (with the fading "🎦 <video id>" burned in)
+#   video/ads  -> stream/video_ready/ads   (no ID)
+# Skips clips already done (output newer than source) and removes orphans.
+# Runs at low priority so it can work while the stream is live.
+#   radio-normalise            # do everything that's missing
+#   radio-normalise --force    # redo all (e.g. after changing the ID style)
+set -uo pipefail
+source "$(dirname "$0")/radio-common.sh"
+FORCE=0; [ "${1:-}" = "--force" ] && FORCE=1
+
+FONT="$FONTS/InterDisplay-Light.otf"
+SCALE="scale=1280:720:force_original_aspect_ratio=decrease,pad=1280:720:(ow-iw)/2:(oh-ih)/2,fps=30,setsar=1,format=yuv420p"
+FADE="${FADE_SECONDS:-0.5}"; SHOW="${VIDEO_ID_SECONDS:-8}"; SIZE="${VIDEO_ID_SIZE:-15}"
+ICON_H=$(( SIZE + 2 ))   # icon height in px; its top is aligned with the top of the ID text
+GAP=6
+OUT_AT="$(awk -v a="$SHOW" -v b="$FADE" 'BEGIN{print a-b}')"
+ALPHA="if(lt(t,$FADE),t/$FADE,if(lt(t,$SHOW-$FADE),1,if(lt(t,$SHOW),($SHOW-t)/$FADE,0)))"
+TEXT_OPTS="fontfile=$FONT:fontsize=$SIZE:fontcolor=white@0.6:shadowcolor=black@0.9:shadowx=1:shadowy=1:x=w-tw-18:y=h-th-14"
+TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
+
+encode() {  # $1 src  $2 dst  $3 filtergraph  [$4.. extra inputs]
+  local src="$1" dst="$2" graph="$3"; shift 3
+  nice -n 19 ffmpeg -nostdin -v error -y -i "$src" "$@" -filter_complex "$graph" -map '[v]' \
+    -c:v libx264 -preset medium -crf 21 -threads 3 -pix_fmt yuv420p -an -movflags +faststart "$dst.part.mp4" \
+    && mv "$dst.part.mp4" "$dst"
+}
+
+do_dir() {  # $1 source dir  $2 dest dir  $3 with_id(0/1)
+  local src_dir="$1" dst_dir="$2" with_id="$3" f name dst id box x1 y1 n=0
+  mkdir -p "$dst_dir"
+  for f in "$src_dir"/*.mp4; do
+    [ -e "$f" ] || continue
+    name="$(basename "$f")"; dst="$dst_dir/$name"
+    if [ $FORCE = 0 ] && [ "$dst" -nt "$f" ]; then continue; fi
+    n=$((n+1))
+    if [ "$with_id" = 1 ]; then
+      id="$(video_id "$name")"; printf '%s' "$id" > "$TMP/id.txt"
+      # Measure where drawtext puts the glyphs so the icon can sit flush left of them, tops aligned.
+      box="$(ffmpeg -v info -f lavfi -i color=black:s=1280x720:d=0.04 \
+        -vf "drawtext=textfile=$TMP/id.txt:${TEXT_OPTS//fontcolor=white@0.6/fontcolor=white},bbox" -f null - 2>&1 \
+        | grep -o 'x1:[0-9]* x2:[0-9]* y1:[0-9]*' | head -1)"
+      x1="$(sed -E 's/.*x1:([0-9]+).*/\1/' <<<"$box")"; y1="$(sed -E 's/.*y1:([0-9]+).*/\1/' <<<"$box")"
+      echo "ID  $name  ->  $id  (text at x=$x1 y=$y1)"
+      encode "$f" "$dst" \
+        "[0:v]$SCALE,drawtext=textfile=$TMP/id.txt:$TEXT_OPTS:alpha='$ALPHA'[b];
+         [1:v]scale=-1:$ICON_H:flags=lanczos,format=rgba,colorchannelmixer=aa=0.85,fade=in:st=0:d=$FADE:alpha=1,fade=out:st=$OUT_AT:d=$FADE:alpha=1[i];
+         [b][i]overlay=x=$x1-$GAP-overlay_w:y=$y1:eof_action=pass[v]" \
+        -loop 1 -framerate 30 -t "$SHOW" -i "$ICON"
+    else
+      echo "AD  $name"
+      encode "$f" "$dst" "[0:v]$SCALE[v]"
+    fi || echo "FAILED $name" >&2
+  done
+  # Orphans: ready files whose source has gone.
+  for f in "$dst_dir"/*.mp4; do
+    [ -e "$f" ] || continue
+    [ -e "$src_dir/$(basename "$f")" ] || { echo "removing orphan $(basename "$f")"; rm -f "$f"; }
+  done
+  echo "$src_dir: $n encoded"
+}
+
+do_dir "$RADIO_ROOT/video/main" "$STREAM/video_ready/main" 1
+do_dir "$RADIO_ROOT/video/ads"  "$STREAM/video_ready/ads"  0

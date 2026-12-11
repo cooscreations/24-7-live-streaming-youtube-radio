@@ -1,0 +1,101 @@
+#!/usr/bin/env python3
+"""Write Markdown media lists (file names and metadata only, never the media itself) to a folder.
+
+    radio-medialist <out-dir>      # e.g. the repo's media/ folder
+"""
+import json
+import os
+import re
+import subprocess
+import sys
+from datetime import datetime, timezone
+from pathlib import Path
+
+ROOT = Path(os.environ.get("RADIO_ROOT", Path.home() / "live"))
+OUT = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "media-lists"
+EXCL_ARTIST = ""
+for line in (ROOT / "radio.conf").read_text().splitlines():
+    if line.startswith("EXCLUSIVE_ARTIST="):
+        EXCL_ARTIST = line.split("=", 1)[1].strip().strip('"')
+
+
+def probe(p):
+    out = subprocess.run(["ffprobe", "-v", "error", "-show_entries",
+                          "format=duration:format_tags=title,artist:stream=codec_type,width,height,r_frame_rate",
+                          "-of", "json", str(p)], capture_output=True, text=True)
+    return json.loads(out.stdout or "{}")
+
+
+def mmss(s):
+    s = int(round(float(s)))
+    return f"{s // 3600}:{s // 60 % 60:02d}:{s % 60:02d}" if s >= 3600 else f"{s // 60}:{s % 60:02d}"
+
+
+def video_id(name):
+    s = Path(name).stem
+    s = re.sub(r" ?\(\d{3,4}p\)$", "", s)
+    return re.sub(r"_(tiny|small|medium|large|hd|sd|original)$", "", s)
+
+
+def md_escape(s):
+    return str(s).replace("|", "\\|")
+
+
+def audio_table(sub, title, source, artist_override=""):
+    files = sorted((ROOT / "audio" / sub).glob("*.mp3"))
+    rows, total = [], 0.0
+    for i, f in enumerate(files, 1):
+        j = probe(f).get("format", {})
+        tags = {k.lower(): v for k, v in j.get("tags", {}).items()}
+        d = float(j.get("duration", 0))
+        total += d
+        artist = artist_override or tags.get("artist", "")
+        rows.append(f"| {i} | {md_escape(tags.get('title', f.stem))} | {md_escape(artist)} | {mmss(d)} | `{md_escape(f.name)}` |")
+    head = (f"# {title}\n\nSource: {source}. Folder: `audio/{sub}/`. "
+            f"{len(files)} files, {mmss(total)} in total.\n\n"
+            "| # | Title | Artist | Length | File |\n|---|---|---|---|---|\n")
+    return head + "\n".join(rows) + "\n", len(files), total
+
+
+def video_table(sub, title, source, with_id=True):
+    files = sorted((ROOT / "video" / sub).glob("*.mp4"))
+    rows, total = [], 0.0
+    for i, f in enumerate(files, 1):
+        j = probe(f)
+        v = next((s for s in j.get("streams", []) if s.get("codec_type") == "video"), {})
+        d = float(j.get("format", {}).get("duration", 0))
+        total += d
+        num, _, den = v.get("r_frame_rate", "0/1").partition("/")
+        fps = round(float(num) / float(den or 1), 2) if float(den or 1) else ""
+        vid = f"`{md_escape(video_id(f.name))}`" if with_id else "—"
+        rows.append(f"| {i} | {vid} | {v.get('width', '?')}×{v.get('height', '?')} | {fps} | {mmss(d)} | `{md_escape(f.name)}` |")
+    head = (f"# {title}\n\nSource: {source}. Folder: `video/{sub}/`. "
+            f"{len(files)} files, {mmss(total)} in total.\n\n"
+            "| # | On-screen ID | Resolution | fps | Length | File |\n|---|---|---|---|---|---|\n")
+    return head + "\n".join(rows) + "\n", len(files), total
+
+
+def main():
+    OUT.mkdir(parents=True, exist_ok=True)
+    lists = [
+        ("audio-main.md", audio_table("main", "Audio: main rotation", "Epidemic Sound downloads")),
+        ("audio-exclusive.md", audio_table("exclusive", "Audio: Beats & Grooves exclusives",
+                                           "custom tracks made on Suno.ai", EXCL_ARTIST)),
+        ("audio-jingles.md", audio_table("jingles", "Audio: jingles", "Beats & Grooves branded sound bites")),
+        ("video-main.md", video_table("main", "Video: main rotation", "Pixabay (and some Pexels) stock footage")),
+        ("video-ads.md", video_table("ads", "Video: ads / bumpers", "Coos Creations brand clips", False)),
+        ("video-banners.md", video_table("banners", "Video: social banners", "green-screen lower-thirds", False)),
+    ]
+    stamp = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
+    index = [f"# Media lists\n\nGenerated {stamp} by `bin/radio-medialist`. "
+             "Lists only: the media files themselves are licensed and are not in this repo.\n\n"
+             "| List | Files | Total length |\n|---|---|---|\n"]
+    for name, (text, n, total) in lists:
+        (OUT / name).write_text(text)
+        index.append(f"| [{name}]({name}) | {n} | {mmss(total)} |\n")
+    (OUT / "README.md").write_text("".join(index))
+    print("".join(index))
+
+
+if __name__ == "__main__":
+    main()
