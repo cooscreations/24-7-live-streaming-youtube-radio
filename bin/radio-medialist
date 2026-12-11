@@ -50,7 +50,7 @@ def audio_table(sub, title, source, artist_override=""):
         d = float(j.get("duration", 0))
         total += d
         artist = artist_override or tags.get("artist", "")
-        rows.append(f"| {i} | {md_escape(tags.get('title', f.stem))} | {md_escape(artist)} | {mmss(d)} | `{md_escape(f.name)}` |")
+        rows.append(f"| {i} | {md_escape(re.sub(r'\s*[\(\[](instrumental( version)?|inst\.?)[\)\]]', '', tags.get('title', f.stem), flags=re.I).strip())} | {md_escape(artist)} | {mmss(d)} | `{md_escape(f.name)}` |")
     head = (f"# {title}\n\nSource: {source}. Folder: `audio/{sub}/`. "
             f"{len(files)} files, {mmss(total)} in total.\n\n"
             "| # | Title | Artist | Length | File |\n|---|---|---|---|---|\n")

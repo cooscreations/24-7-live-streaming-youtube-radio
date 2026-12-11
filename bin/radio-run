@@ -16,7 +16,7 @@ LIMIT=(); [ -n "${DURATION:-}" ] && LIMIT=(-t "$DURATION")
 BANNER_IN=(); GRAPH="[0:v]null[bg];"
 if [ -f "$STREAM/banners.mov" ]; then
   BANNER_IN=(-stream_loop -1 -i "$STREAM/banners.mov")
-  GRAPH="[0:v][2:v]overlay=x=10:y=H-h-6:eof_action=repeat[bg];"
+  GRAPH="[0:v][2:v]overlay=x=(W-w)/2:y=H-h-${BANNER_BOTTOM:-34}:eof_action=repeat[bg];"
 fi
 # Two independent text layers: video IDs, then song captions.
 GRAPH+="[bg]subtitles=filename=$STREAM/videoids.ass:fontsdir=$FONTS,subtitles=filename=$STREAM/titles.ass:fontsdir=$FONTS,format=yuv420p[v]"

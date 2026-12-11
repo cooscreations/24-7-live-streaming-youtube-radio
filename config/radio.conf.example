@@ -40,7 +40,9 @@ BRAND_EVERY_MIN=120
 # Social banners (video/banners): one plays every BANNER_CYCLE_SEC / number-of-banners.
 BANNER_CYCLE_SEC=1800
 BANNER_ORDER=FB,IG,YT
-BANNER_SCALE=0.7
+# 0.58 = 394 px wide: fits the vertical-crop safe zone. Centred, just above the video ID.
+BANNER_SCALE=0.58
+BANNER_BOTTOM=34
 
 # --- Output ------------------------------------------------------------------
 VIDEO_BITRATE=2800k

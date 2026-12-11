@@ -1,6 +1,6 @@
 # Video: ads / bumpers
 
-Source: own-brand bumpers (Coos Creations primary). Folder: `video/ads/`. 3 files, 0:23 in total.
+Source: Coos Creations brand clips. Folder: `video/ads/`. 3 files, 0:23 in total.
 
 | # | On-screen ID | Resolution | fps | Length | File |
 |---|---|---|---|---|---|
