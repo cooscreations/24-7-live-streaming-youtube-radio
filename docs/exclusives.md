@@ -6,7 +6,7 @@ guaranteed at least once an hour (see [scheduling.md](scheduling.md)).
 | Title | File | Suno link |
 |---|---|---|
 | Begin Again | `Beats-and-Grooves-exclusive-Begin-Again.mp3` | <https://suno.com/s/5ykUZ1L6Nvh7G8VM> |
-| Begin Again Again | `Beats-and-Grooves-exclusive-Begin-Again-v2.mp3` | _to add_ |
+| Begin Again Again | `Beats-and-Grooves-exclusive-Begin-Again-v2.mp3` | <https://suno.com/s/odgkeJOOtXRp9LlQ> |
 | Rise Easy | `Beats-and-Grooves-exclusive-Rise-Easy.mp3` | <https://suno.com/s/182Dqyag83GZa36O> |
 
 ---
@@ -57,7 +57,9 @@ Begin again
 
 ## Begin Again Again
 
-A second Suno take of *Begin Again* (file `…-Begin-Again-v2.mp3`). Prompt and lyrics: _to add_.
+A second Suno take of *Begin Again* (file `…-Begin-Again-v2.mp3`), generated from the **same prompt and
+lyrics** as *Begin Again* above (the prompt differs only in punctuation). Suno's variation gives a different
+performance and arrangement of the same song.
 
 ## Rise Easy
 

@@ -386,10 +386,12 @@ ICON_CAMERA = (circle(28, 22, 10) + circle(46, 25, 8) +
                "m 34 0 l 35 0 l 35 1 l 34 1 m 34 67 l 35 67 l 35 68 l 34 68")
 
 
-def build_video_programme(horizon):
+def build_video_programme(horizon, title_windows=()):
     """Shuffled clips (fresh shuffle per pass) with brand bumpers, planned for `horizon` seconds.
     Primary brand (AD_PRIMARY) after every AD_EVERY clips and wins any clash; every other ad file
-    once per BRAND_EVERY_MIN, staggered so brands never bunch together."""
+    once per BRAND_EVERY_MIN, staggered so brands never bunch together.
+    A bumper never overlaps a song's on-screen title (title_windows): it waits until after the
+    next clip instead, and is re-checked there."""
     ready = STREAM / "video_ready"
     clips = sorted(str(p) for p in (ready / "main").glob("*.mp4"))
     if not clips:
@@ -399,6 +401,12 @@ def build_video_programme(horizon):
     brands = [a for a in ads if a not in primary]
     due = {b: (i + 0.5) * BRAND_EVERY / max(len(brands), 1) for i, b in enumerate(brands)}
     items, t, n, p_i = [], 0.0, 0, 0
+    owed_primary = False
+    windows = sorted(title_windows)
+
+    def clashes(f):
+        a, b = t, t + probe(Path(f))["duration"]
+        return any(a < we and b > ws for ws, we in windows if ws < b + 1)
 
     def add(f, kind):
         nonlocal t
@@ -413,10 +421,15 @@ def build_video_programme(horizon):
             add(c, "clip")
             n += 1
             if primary and AD_EVERY and n % AD_EVERY == 0:
-                add(primary[p_i % len(primary)], "brand")
-                p_i += 1
+                owed_primary = True
+            if owed_primary:
+                f = primary[p_i % len(primary)]
+                if not clashes(f):
+                    add(f, "brand")
+                    p_i += 1
+                    owed_primary = False
             else:
-                ready_b = [b for b in brands if due[b] <= t]
+                ready_b = [b for b in brands if due[b] <= t and not clashes(b)]
                 if ready_b:
                     b = min(ready_b, key=lambda x: due[x])
                     add(b, "brand")
@@ -496,7 +509,9 @@ def main():
         log_event(f"WARNING {len(_UNLEVELLED)} track(s) not loudness-levelled yet, playing originals: run radio-level")
     write_ass(items, STREAM / "titles.ass")
     save_json(PROGRAMME_FILE, {"started": datetime.now(timezone.utc).isoformat(), "items": items})
-    vitems = build_video_programme(horizon)
+    pad = FADE_MS / 1000
+    tw = [(i["start"] - 0.5, i["start"] + TITLE_S + pad + 0.5) for i in items if i["kind"] != "jingle"]
+    vitems = build_video_programme(horizon, tw)
     write_video_ids(vitems, STREAM / "videoids.ass")
     save_json(CACHE_FILE, CACHE)
     nclips = sum(1 for i in vitems if i["kind"] == "clip")

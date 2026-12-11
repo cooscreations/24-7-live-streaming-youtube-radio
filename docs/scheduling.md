@@ -50,3 +50,9 @@ exclusive slot costs about 4 minutes:
 | 30 | ~13% | ~87% |
 | 15 | ~27% | ~73% |
 | 4 | ~100% | none: the station is all exclusives |
+
+
+## Brand bumpers vs song titles
+A brand bumper (Coos Creations smoke logo, TRC, Qualified Helpers) never plays while a song's title and artist
+are on screen (song start −0.5 s to start + TITLE_SECONDS + fade + 0.5 s). If one is due then, it waits until
+after the next clip and is checked again. Simulated 6 h: 52 bumpers, 0 overlaps.
