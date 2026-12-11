@@ -115,11 +115,35 @@ def clean_title(t):
 _UNLEVELLED = set()
 
 
+def _levelling_in_progress():
+    """True while radio-level holds its lock: then play originals for everything, so a
+    half-finished batch never mixes levelled and unlevelled tracks in one programme."""
+    import fcntl
+    lock = STREAM / ".level.lock"
+    if not lock.exists():
+        return False
+    with open(lock) as fh:
+        try:
+            fcntl.flock(fh, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            fcntl.flock(fh, fcntl.LOCK_UN)
+            return False
+        except OSError:
+            return True
+
+
+LEVELLING = None
+
+
 def playable(f):
     """The loudness-levelled copy (stream/audio_ready) if it is up to date, else the original."""
+    global LEVELLING
+    if LEVELLING is None:
+        LEVELLING = _levelling_in_progress()
+        if LEVELLING:
+            log_event("radio-level is running: playing original files this run")
     src = Path(f)
     ready = STREAM / "audio_ready" / src.parent.name / src.name
-    if ready.exists() and ready.stat().st_mtime >= src.stat().st_mtime:
+    if not LEVELLING and ready.exists() and ready.stat().st_mtime >= src.stat().st_mtime:
         return ready
     if f not in _UNLEVELLED:
         _UNLEVELLED.add(f)
