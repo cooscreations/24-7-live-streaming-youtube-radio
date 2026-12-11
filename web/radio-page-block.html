@@ -106,7 +106,7 @@
   <!-- 1. LIVE ON YOUTUBE ---------------------------------------------------->
   <p class="eyebrow"><span class="dot" aria-hidden="true"></span>Coos Creations Radio · live 24/7</p>
   <h1 id="bgr-title">Beats &amp; Grooves</h1>
-  <p class="lead">Non-stop house-flavoured beats and laid-back grooves, set to slow, beautiful footage from around the world. Hand-picked by Mark Clulow, live on YouTube around the clock.</p>
+  <p class="lead">Smooth, energised, beat-driven music that's positive and uplifting, set to slow, beautiful footage from around the world. Hand-picked by Mark Clulow, live on YouTube around the clock, with no ads to break the mood.</p>
   <div class="btns">
     <!-- EDIT: YouTube watch URL -->
     <a class="btn" href="https://www.youtube.com/watch?v=mUF21ou44TM" target="_blank" rel="noopener">Watch live on YouTube</a>
@@ -130,11 +130,11 @@
     <ul class="stats">
       <li><b data-s="tracks">166</b><span>tracks in rotation</span></li>
       <li><b data-s="clips">192</b><span>video clips</span></li>
-      <li><b data-s="shuffle_progress">—</b><span>played in this shuffle</span></li>
+      <li><b>1×</b><span>each song per shuffle</span></li>
       <li><b>−14</b><span>LUFS: every track levelled</span></li>
       <li><b data-s="exclusives">3</b><span>Beats &amp; Grooves exclusives</span></li>
       <li><b>60</b><span>max minutes between exclusives</span></li>
-      <li><b data-s="songs_played">—</b><span>songs played in full</span></li>
+      <li><b>0</b><span>ad breaks</span></li>
       <li><b>24/7</b><span>self-healing stream</span></li>
     </ul>
   </div>
@@ -143,9 +143,10 @@
   <div class="block story">
     <div>
       <h2>Why I built a radio station</h2>
-      <p>DJing started as an extension of my love for music. In my high-school years I spent weekends in nightclubs in England, playing house and UK Garage.</p>
-      <p>Bedroom DJing turned into bigger parties, and my last proper event was a huge New Year's Eve nightclub takeover in Zhuhai, China, alongside the rest of the ZhuhaiNights family.</p>
-      <p>I've wanted to run a live 24/7 stream for many years. Beats &amp; Grooves is that idea switched on: a station that never sleeps, curated by me and engineered with the same systems thinking I bring to client work at Coos Creations.</p>
+      <p>Music came first. DJing started as an extension of my love for music: in my high-school years I spent weekends in nightclubs in England, playing house and UK Garage. Bedroom DJing turned into bigger parties, and my last proper event was a huge New Year's Eve nightclub takeover in Zhuhai, China, alongside the rest of the ZhuhaiNights family.</p>
+      <p>Broadcasting runs just as deep. I earned my ham radio licence as a youngster in the Air Training Corps, and broadcasting, networks and communication have been a hobby and a passion ever since. I've always been fascinated by the idea of keeping a stream on air, 24 hours a day.</p>
+      <p>Beats &amp; Grooves is that idea switched on: smooth, energised, beat-driven music that's positive and uplifting, to complement whatever you're up to, wherever you are. It's music I love to listen to, with no ads to break the mood, just a fleeting station ident now and then.</p>
+      <p>Those idents are where my Theatre Studies and Music Technology side comes out to play: carefully curated branding, set to music I love and engineered like a studio session, right down to every track being levelled to the same loudness.</p>
       <p class="sig">Mark Clulow, founder, Coos Creations</p>
     </div>
     <a class="zhn" href="https://www.zhuhainights.com" target="_blank" rel="noopener">
@@ -205,7 +206,7 @@
 <script type="application/ld+json">
 {"@context":"https://schema.org","@type":"VideoObject",
  "name":"Beats & Grooves: Coos Creations 24/7 Radio (live)",
- "description":"Non-stop house-flavoured beats and laid-back grooves with world footage, curated by Mark Clulow and streamed live 24/7 on YouTube.",
+ "description":"Smooth, energised, beat-driven music that is positive and uplifting, with world footage and no ad breaks. Curated by Mark Clulow and streamed live 24/7 on YouTube.",
  "thumbnailUrl":"https://i.ytimg.com/vi/mUF21ou44TM/hqdefault_live.jpg",
  "uploadDate":"2026-12-11",
  "embedUrl":"https://www.youtube.com/embed/mUF21ou44TM",
@@ -219,7 +220,7 @@
   var root = document.getElementById('bgr');
   if (!root) return;
 
-  /* EDIT: public URL of now.json (bin/radio-stats). Leave empty to show static facts only. */
+  /* EDIT: public URL of now.json (bin/radio-stats). ON HOLD (2026-12-11): empty = static facts only. */
   var STATS_URL = '';
 
   /* 1. Click-to-load YouTube player (saves ~1 MB of scripts until the visitor wants it). */
