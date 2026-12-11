@@ -1,0 +1,102 @@
+#!/usr/bin/env python3
+"""Write stream/public/now.json: a small, public, privacy-safe snapshot for the web page.
+
+Contains only station facts: what is playing now and next (with clock times so a page can
+roll forward on its own), library sizes, shuffle progress and uptime. No paths, keys or hostnames.
+Run every minute from cron; serve stream/public/ read-only (see docs/web.md).
+"""
+import json
+import os
+import re
+import subprocess
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+ROOT = Path(os.environ.get("RADIO_ROOT", Path.home() / "live"))
+STREAM = ROOT / "stream"
+OUT = STREAM / "public" / "now.json"
+SERVICE = os.environ.get("SERVICE", "ytstream")
+
+
+def conf():
+    c = {}
+    try:
+        for line in (ROOT / "radio.conf").read_text().splitlines():
+            m = re.match(r"^([A-Z_][A-Z0-9_]*)=(.*)$", line.strip())
+            if m:
+                c[m.group(1)] = m.group(2).strip().strip('"')
+    except FileNotFoundError:
+        pass
+    return c
+
+
+def count(sub, ext):
+    return len(list((ROOT / sub).glob(f"*.{ext}")))
+
+
+def label(it):
+    if it["kind"] == "jingle":
+        return {"kind": "ident", "title": "Beats & Grooves", "artist": "station ident"}
+    return {"kind": it["kind"], "title": it.get("title", ""), "artist": it.get("artist", "")}
+
+
+def main():
+    C = conf()
+    prog = json.loads((STREAM / "state/programme.json").read_text())
+    state = json.loads((STREAM / "state/state.json").read_text())
+    us = re.findall(r"^out_time_us=(\d+)", (STREAM / "progress.log").read_text(), re.M)
+    played = int(us[-1]) / 1e6 if us else 0.0
+    active = subprocess.run(["systemctl", "is-active", SERVICE], capture_output=True, text=True).stdout.strip()
+    since = subprocess.run(["systemctl", "show", SERVICE, "-p", "ActiveEnterTimestamp", "--value"],
+                           capture_output=True, text=True).stdout.strip()
+
+    now = datetime.now(timezone.utc)
+    base = now - timedelta(seconds=played)  # wall-clock time of programme second 0
+    items = prog["items"]
+    i = next((k for k, it in enumerate(items) if it["end"] > played), len(items) - 1)
+    upcoming = []
+    for it in items[i:i + 6]:
+        upcoming.append({**label(it),
+                         "starts": (base + timedelta(seconds=it["start"])).isoformat(timespec="seconds"),
+                         "ends": (base + timedelta(seconds=it["end"])).isoformat(timespec="seconds")})
+
+    q = state["main"]["queue"]
+    deck_no = q[0]["deck"] if q else state["main"]["deck_no"]
+    deck_left = sum(1 for e in q if e["deck"] == deck_no)
+    deck_size = count("audio/main", "mp3")
+    plays = 0
+    try:
+        plays = sum(1 for ln in (STREAM / "logs/played.log").read_text().splitlines()
+                    if "\tmain\t" in ln or "\texclusive\t" in ln)
+    except FileNotFoundError:
+        pass
+
+    data = {
+        "station": C.get("STATION_NAME", "Beats & Grooves"),
+        "updated": now.isoformat(timespec="seconds"),
+        "on_air": active == "active",
+        "on_air_since": C.get("STATION_SINCE", ""),
+        "running_since": since,
+        "now": upcoming[0] if upcoming else None,
+        "next": upcoming[1:],
+        "stats": {
+            "tracks": deck_size,
+            "exclusives": count("audio/exclusive", "mp3"),
+            "idents": count("audio/jingles", "mp3"),
+            "clips": count("video/main", "mp4"),
+            "shuffle": deck_no,
+            "shuffle_played": max(0, deck_size - deck_left),
+            "shuffle_size": deck_size,
+            "songs_played": plays,
+            "loudness_lufs": float(C.get("LOUDNESS_TARGET", -14)),
+            "exclusive_every_min": float(C.get("EXCLUSIVE_EVERY_MIN", 60)),
+        },
+    }
+    OUT.parent.mkdir(parents=True, exist_ok=True)
+    tmp = OUT.with_suffix(".tmp")
+    tmp.write_text(json.dumps(data, ensure_ascii=False, indent=1))
+    tmp.replace(OUT)
+
+
+if __name__ == "__main__":
+    main()

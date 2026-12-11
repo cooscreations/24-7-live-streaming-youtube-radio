@@ -86,6 +86,7 @@ radio-prestart (every start)            radio-run (one FFmpeg process, realtime)
 | `radio-run` | systemd `ExecStart`: the FFmpeg command. `OUTPUT=/tmp/t.flv DURATION=60 radio-run` makes a local test |
 | `radio-status` | Now playing, next four items, songs left in the deck, last finished |
 | `radio-watchdog` | Cron, every minute: restart if the frame counter stalls |
+| `radio-stats` | Write `stream/public/now.json`, a public-safe now/next + stats snapshot for the web page ([docs/web.md](docs/web.md)) |
 | `radio-medialist <dir>` | Write the Markdown media lists in [`media/`](media/README.md) |
 
 ## Adding media

@@ -1,0 +1,277 @@
+<!--
+  ==========================================================================
+  Beats & Grooves · Coos Creations Radio: page block for https://cooscreations.com/radio
+  ==========================================================================
+  HOW TO USE (GoHighLevel page builder)
+    1. Add a full-width section, drop in ONE "Custom JS/HTML" element, paste this whole file.
+    2. Page settings > SEO: use the title and description in docs/web.md.
+  DESIGN
+    Dark, fluid (one column on phones, grids from ~720 px), system fonts (no external font
+    downloads), all CSS scoped under #bgr so it cannot clash with the rest of the site.
+  PERFORMANCE / SEO
+    Real HTML text (crawlable headings and copy). The YouTube player loads only when the visitor
+    clicks (a lightweight preview image until then). JSON-LD marks the page as a live broadcast.
+  LIVE DATA
+    STATS_URL serves a small public JSON file (bin/radio-stats on the stream server). If it is not
+    reachable, the "now playing" card hides itself and the static facts stay visible.
+  EDIT POINTS: search for "EDIT:".
+  ==========================================================================
+-->
+<section id="bgr" aria-labelledby="bgr-title">
+<style>
+#bgr{--bg:#0b0d12;--panel:#141821;--panel2:#1b2030;--ink:#ece9e1;--muted:#9aa3b2;--line:rgba(236,233,225,.10);
+  --amber:#f0a640;--amber-dim:rgba(240,166,64,.14);--live:#ff4d4d;
+  background:var(--bg);color:var(--ink);font:400 clamp(15px,1.05vw + 11px,17px)/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  padding:clamp(40px,7vw,96px) clamp(16px,4vw,40px);-webkit-font-smoothing:antialiased}
+#bgr *{box-sizing:border-box}
+#bgr .w{max-width:1080px;margin:0 auto}
+#bgr h1,#bgr h2,#bgr h3{color:var(--ink);font-weight:300;letter-spacing:-.01em;line-height:1.15;margin:0}
+#bgr h1{font-size:clamp(40px,7vw,84px)}
+#bgr h2{font-size:clamp(26px,3.6vw,40px);margin-bottom:18px}
+#bgr h3{font-size:17px;font-weight:600;letter-spacing:0}
+#bgr p{margin:0 0 14px;color:var(--ink)}
+#bgr a{color:var(--amber)}
+#bgr .eyebrow{font-size:12px;letter-spacing:.16em;text-transform:uppercase;color:var(--muted);margin-bottom:14px;display:flex;align-items:center;gap:10px}
+#bgr .dot{width:9px;height:9px;border-radius:50%;background:var(--live);box-shadow:0 0 0 0 rgba(255,77,77,.6);animation:bgrPulse 2s infinite}
+@keyframes bgrPulse{70%{box-shadow:0 0 0 9px rgba(255,77,77,0)}100%{box-shadow:0 0 0 0 rgba(255,77,77,0)}}
+@media (prefers-reduced-motion:reduce){#bgr .dot{animation:none}}
+#bgr .lead{font-size:clamp(17px,1.6vw,21px);color:var(--muted);max-width:62ch;margin:18px 0 26px}
+#bgr .btns{display:flex;flex-wrap:wrap;gap:12px}
+#bgr .btn{display:inline-block;padding:13px 22px;border-radius:999px;text-decoration:none;font-weight:600;font-size:15px;border:1px solid var(--amber);color:var(--bg);background:var(--amber)}
+#bgr .btn.ghost{background:transparent;color:var(--amber)}
+#bgr .btn:focus-visible,#bgr .yt:focus-visible{outline:2px solid var(--ink);outline-offset:3px}
+#bgr .block{margin-top:clamp(56px,8vw,104px)}
+#bgr .hair{border:0;border-top:1px solid var(--line);margin:0}
+
+/* Player: preview image until clicked, then the real YouTube iframe */
+#bgr .yt{position:relative;display:block;width:100%;aspect-ratio:16/9;margin-top:34px;border:0;padding:0;border-radius:14px;overflow:hidden;
+  background:#000 center/cover no-repeat;cursor:pointer}
+#bgr .yt::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,0) 55%,rgba(0,0,0,.55))}
+#bgr .yt .play{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:76px;height:76px;border-radius:50%;background:rgba(11,13,18,.72);
+  border:1px solid rgba(255,255,255,.35);z-index:1}
+#bgr .yt .play::before{content:"";position:absolute;left:31px;top:24px;border-left:22px solid #fff;border-top:14px solid transparent;border-bottom:14px solid transparent}
+#bgr .yt .cap{position:absolute;left:18px;bottom:14px;z-index:1;color:#fff;font-size:14px;letter-spacing:.04em}
+#bgr .yt iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
+
+/* Now playing + stats */
+#bgr .np{display:none;margin-top:18px;padding:16px 18px;border:1px solid var(--line);border-radius:12px;background:var(--panel);
+  grid-template-columns:auto 1fr;gap:4px 16px;align-items:baseline}
+#bgr .np.on{display:grid}
+#bgr .np .k{font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
+#bgr .np .now{font-size:18px}
+#bgr .np .now em{font-style:normal;color:var(--muted)}
+#bgr .np .nx{color:var(--muted);font-size:14px}
+#bgr .bar{grid-column:1/-1;height:2px;background:var(--line);border-radius:2px;margin-top:8px;overflow:hidden}
+#bgr .bar i{display:block;height:100%;width:0;background:var(--amber);transition:width 1s linear}
+#bgr .stats{display:grid;grid-template-columns:repeat(2,1fr);gap:1px;background:var(--line);border:1px solid var(--line);border-radius:14px;overflow:hidden;margin:0;padding:0;list-style:none}
+@media (min-width:720px){#bgr .stats{grid-template-columns:repeat(4,1fr)}}
+#bgr .stats li{background:var(--panel);padding:20px 18px}
+#bgr .stats b{display:block;font-size:clamp(26px,3.2vw,36px);font-weight:300;color:var(--amber);font-variant-numeric:tabular-nums}
+#bgr .stats span{font-size:13px;color:var(--muted)}
+
+/* Story */
+#bgr .story{display:grid;gap:28px}
+@media (min-width:720px){#bgr .story{grid-template-columns:1.5fr 1fr;align-items:start}}
+#bgr .story .sig{color:var(--muted)}
+#bgr .zhn{display:block;padding:22px;border:1px solid var(--line);border-radius:14px;background:var(--panel);text-align:center;text-decoration:none;color:var(--muted);font-size:13px}
+#bgr .zhn img{display:block;max-width:220px;width:100%;height:auto;margin:0 auto 12px}
+
+/* Architecture flow */
+#bgr .flow{display:grid;gap:14px;margin:26px 0 0;padding:0;list-style:none}
+@media (min-width:860px){#bgr .flow{grid-template-columns:1fr auto 1.35fr auto 1fr;align-items:stretch}}
+#bgr .lane{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px}
+#bgr .lane h3{margin-bottom:12px;font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);font-weight:500}
+#bgr .node{padding:10px 12px;border-radius:10px;background:var(--panel2);margin-bottom:8px}
+#bgr .node:last-child{margin-bottom:0}
+#bgr .node strong{display:block;font-weight:600}
+#bgr .node small{color:var(--muted);font-size:13px;line-height:1.45;display:block}
+#bgr .arrow{display:flex;align-items:center;justify-content:center;color:var(--amber);font-size:22px}
+#bgr .arrow::before{content:"↓"}
+@media (min-width:860px){#bgr .arrow::before{content:"→"}}
+#bgr .owner{margin-top:14px;padding:14px 18px;border:1px dashed rgba(240,166,64,.45);border-radius:14px;background:var(--amber-dim)}
+#bgr .feat{display:grid;gap:10px 28px;margin:26px 0 0;padding:0;list-style:none}
+@media (min-width:720px){#bgr .feat{grid-template-columns:repeat(2,1fr)}}
+#bgr .feat li{padding-left:22px;position:relative;color:var(--muted)}
+#bgr .feat li::before{content:"";position:absolute;left:0;top:.62em;width:10px;height:1px;background:var(--amber)}
+#bgr .feat strong{color:var(--ink);font-weight:600}
+
+/* CTA */
+#bgr .cta{text-align:center;padding:clamp(34px,6vw,64px) 20px;border:1px solid var(--line);border-radius:18px;
+  background:radial-gradient(120% 140% at 50% 0%,rgba(240,166,64,.16),transparent 60%),var(--panel)}
+#bgr .cta p{color:var(--muted);max-width:58ch;margin:0 auto 24px}
+#bgr .fine{margin-top:28px;font-size:12px;color:var(--muted);text-align:center}
+</style>
+
+<div class="w">
+  <!-- 1. LIVE ON YOUTUBE ---------------------------------------------------->
+  <p class="eyebrow"><span class="dot" aria-hidden="true"></span>Coos Creations Radio · live 24/7</p>
+  <h1 id="bgr-title">Beats &amp; Grooves</h1>
+  <p class="lead">Non-stop house-flavoured beats and laid-back grooves, set to slow, beautiful footage from around the world. Hand-picked by Mark Clulow, live on YouTube around the clock.</p>
+  <div class="btns">
+    <!-- EDIT: YouTube watch URL -->
+    <a class="btn" href="https://www.youtube.com/watch?v=mUF21ou44TM" target="_blank" rel="noopener">Watch live on YouTube</a>
+    <a class="btn ghost" href="#bgr-build">How it's built</a>
+  </div>
+
+  <!-- EDIT: data-id = YouTube video ID of the live stream -->
+  <button class="yt" type="button" data-id="mUF21ou44TM" aria-label="Play the Beats &amp; Grooves live stream">
+    <span class="play" aria-hidden="true"></span><span class="cap">▶ Play the live stream here</span>
+  </button>
+
+  <div class="np" id="bgr-np" aria-live="polite">
+    <span class="k">Now</span><span class="now" id="bgr-now"></span>
+    <span class="k">Next</span><span class="nx" id="bgr-next"></span>
+    <span class="bar"><i id="bgr-bar"></i></span>
+  </div>
+
+  <!-- 2. STATION FACTS (static values; refreshed from live data when available) -->
+  <div class="block">
+    <h2>The station in numbers</h2>
+    <ul class="stats">
+      <li><b data-s="tracks">166</b><span>tracks in rotation</span></li>
+      <li><b data-s="clips">192</b><span>video clips</span></li>
+      <li><b data-s="shuffle_progress">—</b><span>played in this shuffle</span></li>
+      <li><b>−14</b><span>LUFS: every track levelled</span></li>
+      <li><b data-s="exclusives">3</b><span>Beats &amp; Grooves exclusives</span></li>
+      <li><b>60</b><span>max minutes between exclusives</span></li>
+      <li><b data-s="songs_played">—</b><span>songs played in full</span></li>
+      <li><b>24/7</b><span>self-healing stream</span></li>
+    </ul>
+  </div>
+
+  <!-- 3. PERSONAL INTRO ----------------------------------------------------->
+  <div class="block story">
+    <div>
+      <h2>Why I built a radio station</h2>
+      <p>DJing started as an extension of my love for music. In my high-school years I spent weekends in nightclubs in England, playing house and UK Garage.</p>
+      <p>Bedroom DJing turned into bigger parties, and my last proper event was a huge New Year's Eve nightclub takeover in Zhuhai, China, alongside the rest of the ZhuhaiNights family.</p>
+      <p>I've wanted to run a live 24/7 stream for many years. Beats &amp; Grooves is that idea switched on: a station that never sleeps, curated by me and engineered with the same systems thinking I bring to client work at Coos Creations.</p>
+      <p class="sig">Mark Clulow, founder, Coos Creations</p>
+    </div>
+    <a class="zhn" href="https://www.zhuhainights.com" target="_blank" rel="noopener">
+      <img src="https://files.leadconnectorhq.com/file/69679399a3e5c13604a78ab9/logo-zhn.png" alt="ZhuhaiNights logo" loading="lazy" width="220" height="110">
+      The ZhuhaiNights family, Zhuhai, China
+    </a>
+  </div>
+
+  <!-- 4. TECHNICAL SUMMARY -------------------------------------------------->
+  <div class="block" id="bgr-build">
+    <h2>How it's built</h2>
+    <p style="color:var(--muted);max-width:68ch">No studio PC and no streaming software: one small Linux server builds the programme, mixes it with video and sends it to YouTube, day and night. The whole system was designed and written with Claude, Anthropic's AI, and is open source on GitHub.</p>
+    <ol class="flow">
+      <li class="lane">
+        <h3>1 · Content</h3>
+        <div class="node"><strong><a href="https://www.epidemicsound.com/referral/530pxb" target="_blank" rel="sponsored noopener">Epidemic Sound</a></strong><small>Licensed music for the main rotation</small></div>
+        <div class="node"><strong>Suno.ai</strong><small>Beats &amp; Grooves exclusive tracks</small></div>
+        <div class="node"><strong>Pixabay</strong><small>Stock footage from around the world</small></div>
+      </li>
+      <li class="arrow" aria-hidden="true"></li>
+      <li class="lane">
+        <h3>2 · Engine</h3>
+        <div class="node"><strong>Linux VPS + FFmpeg</strong><small>Scheduler, loudness levelling, captions, banners and the encoder, as one self-healing service</small></div>
+        <div class="node"><strong>Claude (Anthropic)</strong><small>AI co-engineer: designed, built and maintains the code with Mark</small></div>
+        <div class="node"><strong><a href="https://github.com/cooscreations/24-7-live-streaming-youtube-radio" target="_blank" rel="noopener">GitHub</a></strong><small>Open-source code, docs and media lists</small></div>
+        <div class="node"><strong>Bitwarden</strong><small>Secrets vault for deployment credentials</small></div>
+      </li>
+      <li class="arrow" aria-hidden="true"></li>
+      <li class="lane">
+        <h3>3 · Audience</h3>
+        <div class="node"><strong>YouTube Live</strong><small>720p stream, 24 hours a day</small></div>
+        <div class="node"><strong>You</strong><small>Phone, TV or desktop, in landscape or vertical view</small></div>
+      </li>
+    </ol>
+    <div class="owner"><strong>Mark Clulow · Coos Creations</strong>: direction, music curation and sign-off on every change.</div>
+    <ul class="feat">
+      <li><strong>Fair shuffle.</strong> Every song plays once before any song repeats, even across restarts.</li>
+      <li><strong>Exclusives every hour.</strong> A Beats &amp; Grooves track at least every 60 minutes.</li>
+      <li><strong>Even volume.</strong> Every track levelled to −14 LUFS, YouTube's own playback level.</li>
+      <li><strong>Station idents.</strong> Female, male and duo idents rotate every three songs.</li>
+      <li><strong>Clean footage.</strong> New clips are scanned and editor end cards are trimmed automatically.</li>
+      <li><strong>Self-healing.</strong> A watchdog restarts a stalled stream within a minute and the playlist resumes where it stopped.</li>
+    </ul>
+  </div>
+
+  <!-- 5. CALL TO ACTION ----------------------------------------------------->
+  <div class="block cta">
+    <h2>Launch your own 24/7 station</h2>
+    <p>Want an always-on stream for your brand, venue or community? Book an Hour of Power and we'll map out your station: content, rights, automation and costs.</p>
+    <!-- EDIT: booking link -->
+    <a class="btn" href="https://cooscreations.com/hr-of-pwr">Book an Hour of Power</a>
+  </div>
+  <p class="fine">The Epidemic Sound link is an affiliate link: Coos Creations may earn a commission at no cost to you.</p>
+</div>
+
+<!-- Structured data: tells search engines this page carries a live broadcast. EDIT: dates/IDs -->
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"VideoObject",
+ "name":"Beats & Grooves: Coos Creations 24/7 Radio (live)",
+ "description":"Non-stop house-flavoured beats and laid-back grooves with world footage, curated by Mark Clulow and streamed live 24/7 on YouTube.",
+ "thumbnailUrl":"https://i.ytimg.com/vi/mUF21ou44TM/hqdefault_live.jpg",
+ "uploadDate":"2026-12-11",
+ "embedUrl":"https://www.youtube.com/embed/mUF21ou44TM",
+ "publication":{"@type":"BroadcastEvent","isLiveBroadcast":true,"startDate":"2026-12-11T19:17:30+00:00"},
+ "author":{"@type":"Person","name":"Mark Clulow","url":"https://cooscreations.com"}}
+</script>
+
+<script>
+/* Beats & Grooves page behaviour: plain JS, no libraries, scoped to #bgr. */
+(function () {
+  var root = document.getElementById('bgr');
+  if (!root) return;
+
+  /* EDIT: public URL of now.json (bin/radio-stats). Leave empty to show static facts only. */
+  var STATS_URL = '';
+
+  /* 1. Click-to-load YouTube player (saves ~1 MB of scripts until the visitor wants it). */
+  var yt = root.querySelector('.yt');
+  if (yt) {
+    var id = yt.getAttribute('data-id');
+    yt.style.backgroundImage = 'url(https://i.ytimg.com/vi/' + id + '/hqdefault_live.jpg)';
+    yt.addEventListener('click', function () {
+      var f = document.createElement('iframe');
+      f.src = 'https://www.youtube-nocookie.com/embed/' + id + '?autoplay=1&rel=0';
+      f.title = 'Beats & Grooves live stream';
+      f.allow = 'autoplay; encrypted-media; picture-in-picture; fullscreen';
+      f.allowFullscreen = true;
+      yt.replaceChildren(f);
+    }, { once: true });
+  }
+
+  /* 2. Live data: now playing, next, shuffle progress. Fails quietly. */
+  if (!STATS_URL) return;
+  var data = null;
+  var $ = function (s) { return root.querySelector(s); };
+  var esc = function (t) { var d = document.createElement('span'); d.textContent = t || ''; return d.innerHTML; };
+  var line = function (it) { return esc(it.title) + (it.artist ? ' <em>· ' + esc(it.artist) + '</em>' : ''); };
+
+  function paint() {
+    if (!data) return;
+    var t = Date.now(), list = [data.now].concat(data.next || []).filter(Boolean);
+    var cur = list.find(function (it) { return Date.parse(it.ends) > t; });   /* roll forward between fetches */
+    if (!cur) return;
+    var nxt = list[list.indexOf(cur) + 1];
+    $('#bgr-now').innerHTML = line(cur);
+    $('#bgr-next').innerHTML = nxt ? line(nxt) : '…';
+    var a = Date.parse(cur.starts), b = Date.parse(cur.ends);
+    $('#bgr-bar').style.width = Math.min(100, Math.max(0, (t - a) / (b - a) * 100)) + '%';
+    $('#bgr-np').classList.toggle('on', data.on_air !== false);
+  }
+  function load() {
+    fetch(STATS_URL, { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
+      if (!j) return;
+      data = j;
+      var s = j.stats || {};
+      s.shuffle_progress = s.shuffle_size ? Math.round(s.shuffle_played / s.shuffle_size * 100) + '%' : '—';
+      root.querySelectorAll('[data-s]').forEach(function (el) {
+        var v = s[el.getAttribute('data-s')];
+        if (v !== undefined && v !== null) el.textContent = typeof v === 'number' ? v.toLocaleString('en-GB') : v;
+      });
+      paint();
+    }).catch(function () {});
+  }
+  load();
+  setInterval(load, 60000);
+  setInterval(paint, 1000);
+})();
+</script>
+</section>
