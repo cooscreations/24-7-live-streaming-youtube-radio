@@ -18,7 +18,7 @@ without losing its place in the playlist.
 | Song caption | Top-left, title over a hairline over artist, fades in for 0.5 s, 8 s total, thin Inter Display with a soft drop shadow |
 | Video ID | Bottom-right `🎦 203624-921842014`, faint, fades in at the start of every clip for 8 s, then out |
 | Social banners | Facebook → Instagram → YouTube lower-thirds, one every 10 min (each platform every 30 min), 70% size |
-| Ads | Coos Creations logo bumper after every 20 clips |
+| Brand bumpers | **Coos Creations leads**: its logo after every 20 clips (about every 7–8 min) and it wins any clash. Every other own brand in `video/ads` once every 2 hours, staggered (TRC at 0:30, Qualified Helpers at 1:30, …) |
 
 All timings live in `radio.conf` (see [`config/radio.conf.example`](config/radio.conf.example)).
 
@@ -35,7 +35,7 @@ $RADIO_ROOT/                 (default ~/live)
 │   └── jingles/             branded sound bites
 ├── video/
 │   ├── main/                Pixabay stock footage (rotation)
-│   ├── ads/                 brand bumpers
+│   ├── ads/                 own-brand bumpers (Coos Creations = primary)
 │   ├── banners/             FB-/IG-/YT- green-screen lower-thirds
 │   └── _excluded/           kept, never played
 └── stream/                  generated: normalised video, playlists, captions, state, logs
@@ -44,19 +44,24 @@ $RADIO_ROOT/                 (default ~/live)
 ## How it works
 
 ```
-radio-prestart (every start)          radio-run (FFmpeg, realtime)
-  read last run's progress   ──┐        video.txt ─► concat ─┐
-  advance deck bookmarks       │                             ├─ overlay ◄─ banners.mov (looped, transparent)
-  deal new deck if empty       ├──►     titles.ass ──────────┴─ subtitles ─► H.264 ─┐
-  plan 6 h: songs, jingles,    │        audio.txt ─► concat ───────────────► AAC ───┴─► FLV ─► YouTube RTMP
-  exclusives                 ──┘
+radio-prestart (every start)            radio-run (one FFmpeg process, realtime)
+  read last run's progress                video.txt ─► concat ─► overlay ◄─ banners.mov (looped, transparent)
+  advance deck bookmarks                                           │
+  deal a new deck only when empty                                  ▼
+  plan 6 h of audio and video      ──►    videoids.ass ─►  subtitles   (layer: video IDs)
+  write playlists + caption layers        titles.ass   ─►  subtitles   (layer: song captions) ─► H.264 ─┐
+                                          audio.txt ─► concat ─────────────────────────────────► AAC ───┴─► FLV ─► YouTube
 ```
 
-* **Video IDs are burned in once**, when `radio-normalise` converts each clip to 1280×720/30 fps. They cost nothing
-  at stream time and can never drift from the clip.
+* **The clips stay clean.** `radio-normalise` only converts the picture to 1280×720/30 fps; nothing is burned in.
+  Every on-screen element is its own live layer, so another station can reuse the same clips with different overlays.
+* **Video IDs are a live subtitle layer** (`videoids.ass`). `radio-prestart` plans the video timeline too (shuffled
+  clips plus brand bumpers), so it knows when each clip starts. The 🎦 icon is drawn as two ASS vector shapes (orange
+  tile plus white camera) inline with the text, so it stays aligned with IDs of any length. It costs about 8% of one
+  CPU core.
 * **Banners are keyed once**, when `radio-banners` builds one transparent 30-minute banner track (QuickTime RLE).
   The stream simply loops it as an overlay.
-* **Song captions are an ASS subtitle file** written by `radio-prestart` from the exact programme it plans, so each
+* **Song captions are a second, separate ASS layer** (`titles.ass`) written by `radio-prestart` from the exact programme it plans, so each
   caption starts with its song.
 * **The deck survives restarts.** Before each start, `radio-prestart` reads how much audio FFmpeg actually sent
   (`out_time` in `progress.log`), marks every finished item as played and resumes from the first unfinished one.
@@ -68,9 +73,9 @@ radio-prestart (every start)          radio-run (FFmpeg, realtime)
 | Script | Use |
 |---|---|
 | `radio-ingest` | Sort `queue/` into the folders by file name, normalise new video, rebuild banners |
-| `radio-normalise [--force]` | Convert clips in `video/main` and `video/ads` to stream-ready files (ID burned in for main) |
+| `radio-normalise [--force]` | Convert clips in `video/main` and `video/ads` to clean 720p30 stream-ready files |
 | `radio-banners` | Build `stream/banners.mov` from `video/banners` |
-| `radio-prestart` | systemd `ExecStartPre`: advance decks, write `audio.txt`, `video.txt`, `titles.ass` |
+| `radio-prestart` | systemd `ExecStartPre`: advance decks, plan audio and video, write `audio.txt`, `video.txt`, `titles.ass`, `videoids.ass` |
 | `radio-run` | systemd `ExecStart`: the FFmpeg command. `OUTPUT=/tmp/t.flv DURATION=60 radio-run` makes a local test |
 | `radio-status` | Now playing, next four items, songs left in the deck, last finished |
 | `radio-watchdog` | Cron, every minute: restart if the frame counter stalls |

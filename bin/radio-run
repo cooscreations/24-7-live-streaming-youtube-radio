@@ -1,7 +1,7 @@
 #!/bin/bash
 # systemd ExecStart: stream the playlists radio-prestart just wrote.
-#   video.txt  (normalised clips, ID already burned in) --+
-#   banners.mov (transparent lower-thirds, looped)       --+-> overlay -> captions (titles.ass) -> H.264
+#   video.txt  (normalised clips + brand bumpers)        --+
+#   banners.mov (transparent lower-thirds, looped)       --+-> overlay -> video IDs (videoids.ass) -> captions (titles.ass) -> H.264
 #   audio.txt  (songs + jingles + exclusives)            -----------------------------------------> AAC
 # OUTPUT overrides the destination, e.g. OUTPUT=/tmp/test.flv DURATION=120 radio-run
 set -euo pipefail
@@ -18,7 +18,8 @@ if [ -f "$STREAM/banners.mov" ]; then
   BANNER_IN=(-stream_loop -1 -i "$STREAM/banners.mov")
   GRAPH="[0:v][2:v]overlay=x=10:y=H-h-6:eof_action=repeat[bg];"
 fi
-GRAPH+="[bg]subtitles=filename=$STREAM/titles.ass:fontsdir=$FONTS,format=yuv420p[v]"
+# Two independent text layers: video IDs, then song captions.
+GRAPH+="[bg]subtitles=filename=$STREAM/videoids.ass:fontsdir=$FONTS,subtitles=filename=$STREAM/titles.ass:fontsdir=$FONTS,format=yuv420p[v]"
 printf '%s' "$GRAPH" > "$STREAM/graph.txt"
 
 exec /usr/bin/ffmpeg -hide_banner -nostdin -loglevel warning \

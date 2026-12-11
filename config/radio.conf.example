@@ -24,10 +24,16 @@ TITLE_SIZE=42
 ARTIST_SIZE=28
 VIDEO_ID_SIZE=15
 VIDEO_ID_SECONDS=8
+# Nudges the 🎦 icon down so its top lines up with the top of the ID text (quarter-pixels).
+VIDEO_ID_ICON_PBO=30
 
 # --- Video -------------------------------------------------------------------
-# Insert the next clip from video/ads after this many content clips.
+# Brand bumpers live in video/ads.
+# The primary brand (file name contains AD_PRIMARY) plays after every AD_EVERY_CLIPS clips and wins any clash.
+AD_PRIMARY=coos
 AD_EVERY_CLIPS=20
+# Every other file in video/ads plays once per BRAND_EVERY_MIN, staggered (2 brands: at 0:30 and 1:30, then every 2 h).
+BRAND_EVERY_MIN=120
 # Social banners (video/banners): one plays every BANNER_CYCLE_SEC / number-of-banners.
 BANNER_CYCLE_SEC=1800
 BANNER_ORDER=FB,IG,YT
