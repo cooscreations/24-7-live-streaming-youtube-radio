@@ -49,6 +49,7 @@ def md_escape(s):
 def audio_table(sub, title, source, artist_override=""):
     files = sorted((ROOT / "audio" / sub).glob("*.mp3"))
     rows, total = [], 0.0
+    size = sum(f.stat().st_size for f in files)
     for i, f in enumerate(files, 1):
         j = probe(f).get("format", {})
         tags = {k.lower(): v for k, v in j.get("tags", {}).items()}
@@ -59,12 +60,13 @@ def audio_table(sub, title, source, artist_override=""):
     head = (f"# {title}\n\nSource: {source}. Folder: `audio/{sub}/`. "
             f"{len(files)} files, {mmss(total)} in total.\n\n"
             "| # | Title | Artist | Length | File |\n|---|---|---|---|---|\n")
-    return head + "\n".join(rows) + "\n", len(files), total
+    return head + "\n".join(rows) + "\n", len(files), total, size
 
 
 def video_table(sub, title, source, with_id=True):
     files = sorted((ROOT / "video" / sub).glob("*.mp4"))
     rows, total = [], 0.0
+    size = sum(f.stat().st_size for f in files)
     for i, f in enumerate(files, 1):
         j = probe(f)
         v = next((s for s in j.get("streams", []) if s.get("codec_type") == "video"), {})
@@ -77,7 +79,7 @@ def video_table(sub, title, source, with_id=True):
     head = (f"# {title}\n\nSource: {source}. Folder: `video/{sub}/`. "
             f"{len(files)} files, {mmss(total)} in total.\n\n"
             "| # | On-screen ID | Resolution | fps | Length | File |\n|---|---|---|---|---|---|\n")
-    return head + "\n".join(rows) + "\n", len(files), total
+    return head + "\n".join(rows) + "\n", len(files), total, size
 
 
 def main():
@@ -94,10 +96,10 @@ def main():
     stamp = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
     index = [f"# Media lists\n\nGenerated {stamp} by `bin/radio-medialist`. "
              "Lists only: the media files themselves are licensed and are not in this repo.\n\n"
-             "| List | Files | Total length |\n|---|---|---|\n"]
-    for name, (text, n, total) in lists:
+             "| List | Files | Total length | Size |\n|---|---|---|---|\n"]
+    for name, (text, n, total, size) in lists:
         (OUT / name).write_text(text)
-        index.append(f"| [{name}]({name}) | {n} | {mmss(total)} |\n")
+        index.append(f"| [{name}]({name}) | {n} | {mmss(total)} | {(f"{size / 1e9:.1f} GB" if size >= 1e9 else f"{size / 1e6:.0f} MB")} |\n")
     (OUT / "README.md").write_text("".join(index))
     print("".join(index))
 

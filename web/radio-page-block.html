@@ -64,10 +64,11 @@
 #bgr .bar{grid-column:1/-1;height:2px;background:var(--line);border-radius:2px;margin-top:8px;overflow:hidden}
 #bgr .bar i{display:block;height:100%;width:0;background:var(--amber);transition:width 1s linear}
 #bgr .stats{display:grid;grid-template-columns:repeat(2,1fr);gap:1px;background:var(--line);border:1px solid var(--line);border-radius:14px;overflow:hidden;margin:0;padding:0;list-style:none}
-@media (min-width:720px){#bgr .stats{grid-template-columns:repeat(4,1fr)}}
+@media (min-width:720px){#bgr .stats{grid-template-columns:repeat(3,1fr)}}
 #bgr .stats li{background:var(--panel);padding:20px 18px}
 #bgr .stats b{display:block;font-size:clamp(26px,3.2vw,36px);font-weight:300;color:var(--amber);font-variant-numeric:tabular-nums}
-#bgr .stats span{font-size:13px;color:var(--muted)}
+#bgr .stats span{font-size:14px;color:var(--ink)}
+#bgr .stats small{display:block;margin-top:4px;font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums}
 
 /* Story */
 #bgr .story{display:grid;gap:28px}
@@ -128,34 +129,17 @@
   <div class="block">
     <h2>The station in numbers</h2>
     <ul class="stats">
-      <li><b data-s="tracks">166</b><span>tracks in rotation</span></li>
-      <li><b data-s="clips">192</b><span>video clips</span></li>
-      <li><b>1×</b><span>each song per shuffle</span></li>
-      <li><b>−14</b><span>LUFS: every track levelled</span></li>
-      <li><b data-s="exclusives">3</b><span>Beats &amp; Grooves exclusives</span></li>
-      <li><b>60</b><span>max minutes between exclusives</span></li>
-      <li><b>0</b><span>ad breaks</span></li>
-      <li><b>24/7</b><span>self-healing stream</span></li>
+      <!-- EDIT: library figures (bin/radio-medialist shows current totals) -->
+      <li><b data-s="tracks">166</b><span>tracks in rotation</span><small>Time: 09:52:47 (1.2 GB)</small></li>
+      <li><b data-s="clips">192</b><span>video clips</span><small>Time: 01:12:45 (5.3 GB)</small></li>
+      <li><b data-s="exclusives">3</b><span>Beats &amp; Grooves exclusives</span><small>One at least every 60 minutes</small></li>
+      <li><b>−14</b><span>LUFS</span><small>Every track levelled to the same loudness</small></li>
+      <li><b>3</b><span>station idents</span><small>Rotating every three songs</small></li>
+      <li><b>24/7</b><span>self-healing stream</span><small>Back on air within a minute</small></li>
     </ul>
   </div>
 
-  <!-- 3. PERSONAL INTRO ----------------------------------------------------->
-  <div class="block story">
-    <div>
-      <h2>Why I built a radio station</h2>
-      <p>Music came first. DJing started as an extension of my love for music: in my high-school years I spent weekends in nightclubs in England, playing house and UK Garage. Bedroom DJing turned into bigger parties, and my last proper event was a huge New Year's Eve nightclub takeover in Zhuhai, China, alongside the rest of the ZhuhaiNights family.</p>
-      <p>Broadcasting runs just as deep. I earned my ham radio licence as a youngster in the Air Training Corps, and broadcasting, networks and communication have been a hobby and a passion ever since. I've always been fascinated by the idea of keeping a stream on air, 24 hours a day.</p>
-      <p>Beats &amp; Grooves is that idea switched on: smooth, energised, beat-driven music that's positive and uplifting, to complement whatever you're up to, wherever you are. It's music I love to listen to, with no ads to break the mood, just a fleeting station ident now and then.</p>
-      <p>Those idents are where my Theatre Studies and Music Technology side comes out to play: carefully curated branding, set to music I love and engineered like a studio session, right down to every track being levelled to the same loudness.</p>
-      <p class="sig">Mark Clulow, founder, Coos Creations</p>
-    </div>
-    <a class="zhn" href="https://www.zhuhainights.com" target="_blank" rel="noopener">
-      <img src="https://files.leadconnectorhq.com/file/69679399a3e5c13604a78ab9/logo-zhn.png" alt="ZhuhaiNights logo" loading="lazy" width="220" height="110">
-      The ZhuhaiNights family, Zhuhai, China
-    </a>
-  </div>
-
-  <!-- 4. TECHNICAL SUMMARY -------------------------------------------------->
+  <!-- 3. TECHNICAL SUMMARY -------------------------------------------------->
   <div class="block" id="bgr-build">
     <h2>How it's built</h2>
     <p style="color:var(--muted);max-width:68ch">No studio PC and no streaming software: one small Linux server builds the programme, mixes it with video and sends it to YouTube, day and night. The whole system was designed and written with Claude, Anthropic's AI, and is open source on GitHub.</p>
@@ -190,6 +174,22 @@
       <li><strong>Clean footage.</strong> New clips are scanned and editor end cards are trimmed automatically.</li>
       <li><strong>Self-healing.</strong> A watchdog restarts a stalled stream within a minute and the playlist resumes where it stopped.</li>
     </ul>
+  </div>
+
+  <!-- 4. PERSONAL INTRO ----------------------------------------------------->
+  <div class="block story">
+    <div>
+      <h2>Why I built a radio station</h2>
+      <p>Music came first. DJing started as an extension of my love for music: in my high-school years I spent weekends in nightclubs in England, playing house and UK Garage. Bedroom DJing turned into bigger parties, and my last proper event was a huge New Year's Eve nightclub takeover in Zhuhai, China, alongside the rest of the ZhuhaiNights family.</p>
+      <p>Broadcasting runs just as deep. I earned my ham radio licence as a youngster in the Air Training Corps, and broadcasting, networks and communication have been a hobby and a passion ever since. I've always been fascinated by the idea of keeping a stream on air, 24 hours a day.</p>
+      <p>Beats &amp; Grooves is that idea switched on: smooth, energised, beat-driven music that's positive and uplifting, to complement whatever you're up to, wherever you are. It's music I love to listen to, with no ads to break the mood, just a fleeting station ident now and then.</p>
+      <p>Those idents are where my Theatre Studies and Music Technology side comes out to play: carefully curated branding, set to music I love and engineered like a studio session, right down to every track being levelled to the same loudness.</p>
+      <p class="sig">Mark Clulow, founder, Coos Creations</p>
+    </div>
+    <a class="zhn" href="https://www.zhuhainights.com" target="_blank" rel="noopener">
+      <img src="https://files.leadconnectorhq.com/file/69679399a3e5c13604a78ab9/logo-zhn.png" alt="ZhuhaiNights logo" loading="lazy" width="220" height="110">
+      The ZhuhaiNights family, Zhuhai, China
+    </a>
   </div>
 
   <!-- 5. CALL TO ACTION ----------------------------------------------------->
