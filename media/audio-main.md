@@ -1,6 +1,6 @@
 # Audio: main rotation
 
-Source: Epidemic Sound downloads. Folder: `audio/main/`. 166 files, 9:52:47 in total.
+Source: Epidemic Sound downloads. Folder: `audio/main/`. 165 files, 9:50:06 in total.
 
 | # | Title | Artist | Length | File |
 |---|---|---|---|---|
@@ -158,15 +158,14 @@ Source: Epidemic Sound downloads. Folder: `audio/main/`. 166 files, 9:52:47 in t
 | 152 | Upper East | Phello | 2:24 | `ES_Upper East - Phello.mp3` |
 | 153 | Veer | Ran the Man | 3:00 | `ES_Veer - Ran the Man.mp3` |
 | 154 | Velvet Starlight | Daniel Fridell | 4:33 | `ES_Velvet Starlight - Daniel Fridell.mp3` |
-| 155 | Watch Me Take That Crown | Lukas Got Lucky | 2:41 | `ES_Watch Me Take That Crown (Instrumental Version) - Lukas Got Lucky.mp3` |
-| 156 | Weightless | dvine | 2:55 | `ES_Weightless - dvine.mp3` |
-| 157 | What\'s Your Vibe | Lofive | 2:32 | `ES_What's Your Vibe - Lofive.mp3` |
-| 158 | When I\'m Gone | Ryan James Carr | 3:29 | `ES_When I'm Gone - Ryan James Carr.mp3` |
-| 159 | Windsurfer | Civet Cat | 4:54 | `ES_Windsurfer - Civet Cat.mp3` |
-| 160 | Wonderland | Brendon Moeller | 6:24 | `ES_Wonderland - Brendon Moeller.mp3` |
-| 161 | Work Work | Harvio | 4:20 | `ES_Work Work - Harvio.mp3` |
-| 162 | World Without End | Chi Vaughn | 3:58 | `ES_World Without End - Chi Vaughn.mp3` |
-| 163 | Ybur | West & Zander | 3:37 | `ES_Ybur - West & Zander.mp3` |
-| 164 | Yucatan | Ran the Man | 3:05 | `ES_Yucatan - Ran the Man.mp3` |
-| 165 | Zambara Groove | Ritchie Everett | 3:03 | `ES_Zambara Groove - Ritchie Everett.mp3` |
-| 166 | floral | dreem | 4:13 | `ES_floral - dreem.mp3` |
+| 155 | Weightless | dvine | 2:55 | `ES_Weightless - dvine.mp3` |
+| 156 | What\'s Your Vibe | Lofive | 2:32 | `ES_What's Your Vibe - Lofive.mp3` |
+| 157 | When I\'m Gone | Ryan James Carr | 3:29 | `ES_When I'm Gone - Ryan James Carr.mp3` |
+| 158 | Windsurfer | Civet Cat | 4:54 | `ES_Windsurfer - Civet Cat.mp3` |
+| 159 | Wonderland | Brendon Moeller | 6:24 | `ES_Wonderland - Brendon Moeller.mp3` |
+| 160 | Work Work | Harvio | 4:20 | `ES_Work Work - Harvio.mp3` |
+| 161 | World Without End | Chi Vaughn | 3:58 | `ES_World Without End - Chi Vaughn.mp3` |
+| 162 | Ybur | West & Zander | 3:37 | `ES_Ybur - West & Zander.mp3` |
+| 163 | Yucatan | Ran the Man | 3:05 | `ES_Yucatan - Ran the Man.mp3` |
+| 164 | Zambara Groove | Ritchie Everett | 3:03 | `ES_Zambara Groove - Ritchie Everett.mp3` |
+| 165 | floral | dreem | 4:13 | `ES_floral - dreem.mp3` |

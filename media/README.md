@@ -1,10 +1,10 @@
 # Media lists
 
-Generated 2026-12-11 20:25:38 UTC by `bin/radio-medialist`. Lists only: the media files themselves are licensed and are not in this repo.
+Generated 2026-12-11 21:36:17 UTC by `bin/radio-medialist`. Lists only: the media files themselves are licensed and are not in this repo.
 
 | List | Files | Total length | Size |
 |---|---|---|---|
-| [audio-main.md](audio-main.md) | 166 | 9:52:47 | 1.2 GB |
+| [audio-main.md](audio-main.md) | 165 | 9:50:06 | 1.2 GB |
 | [audio-exclusive.md](audio-exclusive.md) | 3 | 11:15 | 16 MB |
 | [audio-jingles.md](audio-jingles.md) | 3 | 0:29 | 1 MB |
 | [video-main.md](video-main.md) | 192 | 1:12:45 | 5.3 GB |
