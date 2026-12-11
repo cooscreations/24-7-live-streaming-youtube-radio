@@ -1,0 +1,39 @@
+#!/bin/bash
+# Scan the end of each clip for an outro card (e.g. a CapCut logo on black) and optionally trim it off.
+# A clip is flagged when the last CHECK_SECONDS contain a hard cut and the part after the cut is a
+# dark card (average brightness < DARK_LEVEL) or a frozen frame: the signature of an editor's end card.
+#   radio-videocheck [--fix] [file ...]   # default: every clip in video/main
+# --fix keeps the untouched original in video/_originals/ and re-encodes the clip, cut just before the card.
+# Flagged clips get a 1-fps strip of their last seconds in stream/logs/videocheck/ for a human look.
+set -uo pipefail
+source "$(dirname "$0")/radio-common.sh"
+FIX=0; [ "${1:-}" = "--fix" ] && { FIX=1; shift; }
+WIN="${CHECK_SECONDS:-5}"; DARK="${DARK_LEVEL:-30}"
+OUT="$STREAM/logs/videocheck"; mkdir -p "$OUT" "$RADIO_ROOT/video/_originals"
+files=("$@"); [ $# -eq 0 ] && [ "${NO_DEFAULT:-0}" = 0 ] && files=("$RADIO_ROOT"/video/main/*.mp4)
+flagged=0; checked=0
+for f in "${files[@]}"; do
+  [ -e "$f" ] || continue; name="$(basename "$f")"; checked=$((checked+1))
+  d=$(ffprobe -v error -show_entries format=duration -of csv=p=0 "$f") || continue
+  s=$(awk -v d="$d" -v w="$WIN" 'BEGIN{print (d>w)?d-w:0}')
+  cut=$(ffmpeg -nostdin -v info -ss "$s" -i "$f" -an -vf "scale=320:-1,select='gt(scene,0.3)',showinfo" -f null - 2>&1 \
+        | grep -o 'pts_time:[0-9.]*' | cut -d: -f2 | awk -v s="$s" -v d="$d" '{t=$1+s; if (t < d-0.25) last=t} END{if (last!="") print last}')
+  [ -z "$cut" ] && continue
+  # Brightness and stillness of the segment after the cut.
+  stats=$(ffmpeg -nostdin -v info -ss "$cut" -i "$f" -an -vf "scale=320:-1,signalstats,metadata=print:key=lavfi.signalstats.YAVG,freezedetect=n=0.003:d=0.5" -f null - 2>&1)
+  yavg=$(grep -o 'YAVG=[0-9.]*' <<<"$stats" | cut -d= -f2 | awk '{s+=$1;n++} END{if(n) printf "%.0f", s/n; else print 255}')
+  frozen=$(grep -c 'freeze_start' <<<"$stats")
+  if [ "$yavg" -lt "$DARK" ] || [ "$frozen" -gt 0 ]; then
+    flagged=$((flagged+1))
+    printf 'FLAG %-40s cut at %.2fs of %.2fs, after-cut brightness %s, frozen=%s\n' "$name" "$cut" "$d" "$yavg" "$frozen"
+    ffmpeg -nostdin -v error -y -ss "$s" -i "$f" -vf "fps=1,scale=320:-1,tile=${WIN}x1" -frames:v 1 "$OUT/${name%.*}.png"
+    if [ $FIX = 1 ]; then
+      keep=$(awk -v c="$cut" 'BEGIN{printf "%.2f", c-0.05}')
+      [ -e "$RADIO_ROOT/video/_originals/$name" ] || cp -p "$f" "$RADIO_ROOT/video/_originals/$name"
+      nice -n 19 ffmpeg -nostdin -v error -y -i "$RADIO_ROOT/video/_originals/$name" -map 0:v:0 -t "$keep" \
+        -c:v libx264 -preset slow -crf 16 -pix_fmt yuv420p -an "$f.part.mp4" && mv "$f.part.mp4" "$f" \
+        && echo "     trimmed to ${keep}s (original kept in video/_originals/)"
+    fi
+  fi
+done
+echo "videocheck: $checked checked, $flagged flagged"

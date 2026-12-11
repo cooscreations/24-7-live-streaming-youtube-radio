@@ -15,9 +15,3 @@ while IFS='=' read -r k v; do
   printf -v "$k" '%s' "$v"
 done < <(grep -E '^[A-Z_][A-Z0-9_]*=' "$RADIO_CONF")
 
-# On-screen video ID from a file name: strip extension, Pixabay size suffix, "(1080p)".
-video_id() {
-  local s; s="$(basename "$1")"; s="${s%.*}"
-  s="$(sed -E 's/ ?\([0-9]{3,4}p\)$//; s/_(tiny|small|medium|large|hd|sd|original)$//' <<<"$s")"
-  printf '%s' "$s"
-}

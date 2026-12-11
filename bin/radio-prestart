@@ -13,6 +13,7 @@
 4. Writes audio.txt, video.txt, titles.ass (song captions), videoids.ass (video IDs) and programme.json,
    and appends finished items to logs/played.log.
 """
+import hashlib
 import json
 import os
 import random
@@ -111,6 +112,24 @@ def clean_title(t):
     return re.sub(r"\s*[\(\[](instrumental( version)?|inst\.?)[\)\]]", "", t, flags=re.I).strip()
 
 
+_UNLEVELLED = set()
+
+
+def playable(f):
+    """The loudness-levelled copy (stream/audio_ready) if it is up to date, else the original."""
+    src = Path(f)
+    ready = STREAM / "audio_ready" / src.parent.name / src.name
+    if ready.exists() and ready.stat().st_mtime >= src.stat().st_mtime:
+        return ready
+    if f not in _UNLEVELLED:
+        _UNLEVELLED.add(f)
+    return src
+
+
+def aprobe(f):
+    return probe(playable(f))
+
+
 def pool(sub):
     return sorted(str(p) for p in (ROOT / "audio" / sub).glob("*.mp3"))
 
@@ -143,7 +162,7 @@ def top_up(deck, files, need_seconds=None, need_items=None):
     def covered():
         if need_items is not None and len(deck["queue"]) < need_items:
             return False
-        if need_seconds is not None and sum(probe(Path(i["f"]))["duration"] for i in deck["queue"]) < need_seconds:
+        if need_seconds is not None and sum(aprobe(i["f"])["duration"] for i in deck["queue"]) < need_seconds:
             return False
         return True
     while files and not covered():
@@ -167,8 +186,8 @@ def now_str(dt=None):
 def next_item(st, jfiles, simulate=True):
     """Decide the next item from state. Pure: does not modify st."""
     main_q, excl_q = st["main"]["queue"], st["exclusive"]["queue"]
-    jdur = max((probe(Path(j))["duration"] for j in jfiles), default=0)
-    next_main = probe(Path(main_q[0]["f"]))["duration"] if main_q else 0
+    jdur = max((aprobe(j)["duration"] for j in jfiles), default=0)
+    next_main = aprobe(main_q[0]["f"])["duration"] if main_q else 0
     excl_due = bool(excl_q) and (
         st["since_excl"] + next_main + (jdur if st["songs_since_jingle"] + 1 >= JINGLE_EVERY else 0) > EXCL_EVERY
         or not main_q)
@@ -303,8 +322,13 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 
 
 def video_id(name):
+    """On-screen ID: digits only (e.g. 203624-921842014). Names without a usable number get a
+    stable 8-character code from the file name, so no words ever appear on screen."""
     s = re.sub(r" ?\(\d{3,4}p\)$", "", Path(name).stem)
-    return re.sub(r"_(tiny|small|medium|large|hd|sd|original)$", "", s)
+    runs = re.findall(r"\d+(?:-\d+)*", s)
+    if runs and max(len(r.replace("-", "")) for r in runs) >= 4:
+        return max(runs, key=len)
+    return hashlib.sha1(Path(name).name.encode()).hexdigest()[:8].upper()
 
 
 def circle(cx, cy, r):
@@ -423,7 +447,7 @@ def main():
     items, t = [], 0.0
     while t < horizon:
         it = next_item(sim, jfiles)
-        meta = probe(Path(it["f"]))
+        meta = aprobe(it["f"])
         dur = meta["duration"]
         rec = {**it, "start": round(t, 3), "end": round(t + dur, 3)}
         if it["kind"] != "jingle":
@@ -433,7 +457,9 @@ def main():
         apply(sim, it, dur)
         t += dur
 
-    (STREAM / "audio.txt").write_text("".join(concat_line(i["f"]) for i in items))
+    (STREAM / "audio.txt").write_text("".join(concat_line(playable(i["f"])) for i in items))
+    if _UNLEVELLED:
+        log_event(f"WARNING {len(_UNLEVELLED)} track(s) not loudness-levelled yet, playing originals: run radio-level")
     write_ass(items, STREAM / "titles.ass")
     save_json(PROGRAMME_FILE, {"started": datetime.now(timezone.utc).isoformat(), "items": items})
     vitems = build_video_programme(horizon)

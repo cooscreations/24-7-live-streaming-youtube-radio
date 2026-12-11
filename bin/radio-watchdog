@@ -3,6 +3,8 @@
 source "$(dirname "$0")/radio-common.sh"
 SERVICE="${SERVICE:-ytstream}"
 STATE="$STREAM/logs/.last_frame"
+# Planned stop: `touch ~/live/stream/MAINTENANCE` first, `rm` it when done.
+[ -e "$STREAM/MAINTENANCE" ] && { rm -f "$STATE"; exit 0; }
 current=$(grep '^frame=' "$STREAM/progress.log" 2>/dev/null | tail -1 | cut -d= -f2)
 [ -z "$current" ] && exit 0
 last=$(cat "$STATE" 2>/dev/null || echo -1)

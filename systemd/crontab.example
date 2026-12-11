@@ -1,5 +1,7 @@
 # crontab -e (as the stream's admin user)
-# Stall watchdog: restart if FFmpeg's frame counter stops moving.
+# Stall watchdog: restart if FFmpeg's frame counter stops moving. For a planned stop, touch stream/MAINTENANCE first.
 * * * * * RADIO_ROOT=/home/ccadmin/live /home/ccadmin/live/app/bin/radio-watchdog
 # Preventive reconnect (clears YouTube-side silent freezes; see README). Deck position survives it.
 0 */4 * * * /usr/bin/sudo /usr/bin/systemctl restart ytstream
+# Loudness-level any track that arrived without radio-ingest (no-op when nothing is new).
+17 * * * * RADIO_ROOT=/home/ccadmin/live /home/ccadmin/live/app/bin/radio-level >> /home/ccadmin/live/stream/logs/level.log 2>&1

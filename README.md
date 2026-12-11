@@ -12,11 +12,12 @@ without losing its place in the playlist.
 
 | Element | Behaviour |
 |---|---|
+| Loudness | Every track (songs, exclusives, jingles) levelled once to −14 LUFS, so nothing jumps out or drops away |
 | Music | Shuffled-deck rotation: **every song plays exactly once before any song repeats**, then a fresh shuffle |
 | Exclusives | One Beats & Grooves exclusive **at least every 60 minutes**, preceded by a jingle; exclusives have their own shuffled deck |
 | Jingles | After every 3 songs, in fixed rotation female → male → couple |
 | Song caption | **Top centre**, inside the vertical-crop safe zone (long titles wrap), title over a hairline over artist, fades in for 0.5 s, 8 s total, thin Inter Display with a soft drop shadow |
-| Video ID | **Bottom centre** `🎦 203624-921842014`, faint, fades in at the start of every clip for 8 s, then out |
+| Video ID | **Bottom centre** `🎦 203624-921842014`, numbers only (names without a number get a stable 8-character code), faint, fades in at the start of every clip for 8 s, then out |
 | Social banners | Facebook → Instagram → YouTube lower-thirds, one every 10 min (each platform every 30 min), bottom centre at 58% size, just above the video ID |
 | Brand bumpers | **Coos Creations leads**: its logo after every 20 clips (about every 7–8 min) and it wins any clash. Every other own brand in `video/ads` once every 2 hours, staggered (TRC at 0:30, Qualified Helpers at 1:30, …) |
 
@@ -40,6 +41,7 @@ $RADIO_ROOT/                 (default ~/live)
 │   ├── main/                Pixabay stock footage (rotation)
 │   ├── ads/                 own-brand bumpers (Coos Creations = primary)
 │   ├── banners/             FB-/IG-/YT- green-screen lower-thirds
+│   ├── _originals/          untouched copies of clips trimmed by radio-videocheck
 │   └── _excluded/           kept, never played
 └── stream/                  generated: normalised video, playlists, captions, state, logs
 ```
@@ -75,7 +77,9 @@ radio-prestart (every start)            radio-run (one FFmpeg process, realtime)
 
 | Script | Use |
 |---|---|
-| `radio-ingest` | Sort `queue/` into the folders by file name, normalise new video, rebuild banners |
+| `radio-ingest` | Sort `queue/` into the folders by file name, level new audio, trim end cards from new video, normalise it, rebuild banners |
+| `radio-level [--force]` | Loudness-level every track to −14 LUFS (two-pass EBU R128) into `stream/audio_ready/`; also runs hourly from cron |
+| `radio-videocheck [--fix] [files]` | Find editor end cards (e.g. CapCut logo) in the last 5 s of clips; `--fix` trims them, keeping originals in `video/_originals/` |
 | `radio-normalise [--force]` | Convert clips in `video/main` and `video/ads` to clean 720p30 stream-ready files |
 | `radio-banners` | Build `stream/banners.mov` from `video/banners` |
 | `radio-prestart` | systemd `ExecStartPre`: advance decks, plan audio and video, write `audio.txt`, `video.txt`, `titles.ass`, `videoids.ass` |

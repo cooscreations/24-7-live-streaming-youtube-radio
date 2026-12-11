@@ -3,6 +3,7 @@
 
     radio-medialist <out-dir>      # e.g. the repo's media/ folder
 """
+import hashlib
 import json
 import os
 import re
@@ -32,9 +33,13 @@ def mmss(s):
 
 
 def video_id(name):
-    s = Path(name).stem
-    s = re.sub(r" ?\(\d{3,4}p\)$", "", s)
-    return re.sub(r"_(tiny|small|medium|large|hd|sd|original)$", "", s)
+    """On-screen ID: digits only (e.g. 203624-921842014). Names without a usable number get a
+    stable 8-character code from the file name, so no words ever appear on screen."""
+    s = re.sub(r" ?\(\d{3,4}p\)$", "", Path(name).stem)
+    runs = re.findall(r"\d+(?:-\d+)*", s)
+    if runs and max(len(r.replace("-", "")) for r in runs) >= 4:
+        return max(runs, key=len)
+    return hashlib.sha1(Path(name).name.encode()).hexdigest()[:8].upper()
 
 
 def md_escape(s):

@@ -1,0 +1,38 @@
+#!/bin/bash
+# Loudness-level every track once, so songs, exclusives and jingles all play at the same volume.
+#   audio/{main,exclusive,jingles}/*.mp3 -> stream/audio_ready/<same>/*.mp3
+# Two-pass EBU R128 loudnorm to LOUDNESS_TARGET LUFS (default -14, YouTube's playback level),
+# true peak -1 dBTP, linear gain (no pumping), tags kept. Only the stream-ready copy changes.
+# Skips tracks already levelled (output newer than source) and removes orphans.
+# Run by radio-ingest and hourly from cron, so every new track is levelled before it airs;
+# radio-prestart warns (and plays the original) if it ever meets an unlevelled track.
+#   radio-level            # level anything new
+#   radio-level --force    # redo all (e.g. after changing LOUDNESS_TARGET)
+set -uo pipefail
+source "$(dirname "$0")/radio-common.sh"
+FORCE=0; [ "${1:-}" = "--force" ] && FORCE=1
+I="${LOUDNESS_TARGET:--14}"; TP=-1.0; LRA=11
+mkdir -p "$STREAM"; LOCK="$STREAM/.level.lock"; exec 9>"$LOCK"; flock -n 9 || { echo "radio-level already running"; exit 0; }
+
+for sub in main exclusive jingles; do
+  src_dir="$RADIO_ROOT/audio/$sub"; dst_dir="$STREAM/audio_ready/$sub"; mkdir -p "$dst_dir"; n=0
+  for f in "$src_dir"/*.mp3; do
+    [ -e "$f" ] || continue
+    name="$(basename "$f")"; dst="$dst_dir/$name"
+    if [ $FORCE = 0 ] && [ "$dst" -nt "$f" ]; then continue; fi
+    m="$(nice -n 19 ffmpeg -nostdin -hide_banner -i "$f" -map 0:a:0 -af "loudnorm=I=$I:TP=$TP:LRA=$LRA:print_format=json" -f null - 2>&1 | sed -n '/^{/,/^}/p')"
+    get() { sed -n "s/.*\"$1\" : \"\([^\"]*\)\".*/\1/p" <<<"$m"; }
+    mi=$(get input_i); mtp=$(get input_tp); mlra=$(get input_lra); mth=$(get input_thresh); off=$(get target_offset)
+    if [ -z "$mi" ]; then echo "FAILED to measure $name" >&2; continue; fi
+    nice -n 19 ffmpeg -nostdin -v error -y -i "$f" -map 0:a:0 -map_metadata 0 \
+      -af "loudnorm=I=$I:TP=$TP:LRA=$LRA:measured_I=$mi:measured_TP=$mtp:measured_LRA=$mlra:measured_thresh=$mth:offset=$off:linear=true,aresample=48000" \
+      -c:a libmp3lame -b:a 320k -id3v2_version 3 "$dst.part.mp3" && mv "$dst.part.mp3" "$dst" \
+      || { rm -f "$dst.part.mp3"; echo "FAILED $name" >&2; continue; }
+    n=$((n+1)); printf '%-7s %6s LUFS -> %s  %s\n' "$sub" "$mi" "$I" "$name"
+  done
+  for f in "$dst_dir"/*.mp3; do  # orphans
+    [ -e "$f" ] || continue
+    [ -e "$src_dir/$(basename "$f")" ] || { echo "removing orphan $(basename "$f")"; rm -f "$f"; }
+  done
+  echo "audio/$sub: $n levelled"
+done

@@ -16,6 +16,8 @@ JINGLE_BEFORE_EXCLUSIVE=1
 EXCLUSIVE_ARTIST=Mark Clulow, Suno.ai
 # Hours of programme generated per start. Must exceed the planned restart interval.
 PROGRAMME_HOURS=6
+# Every track is levelled to this loudness (LUFS) by radio-level. YouTube plays at about -14.
+LOUDNESS_TARGET=-14
 
 # --- On-screen text ----------------------------------------------------------
 # Captions (top centre) and video ID (bottom centre) stay inside this centre width in px, so
@@ -43,6 +45,11 @@ BANNER_ORDER=FB,IG,YT
 # 0.58 = 394 px wide: fits the vertical-crop safe zone. Centred, just above the video ID.
 BANNER_SCALE=0.58
 BANNER_BOTTOM=34
+
+# --- End-card check (radio-videocheck) ---------------------------------------
+# Flag a hard cut in the last CHECK_SECONDS followed by a dark (< DARK_LEVEL of 255) or frozen card.
+CHECK_SECONDS=5
+DARK_LEVEL=30
 
 # --- Output ------------------------------------------------------------------
 VIDEO_BITRATE=2800k
