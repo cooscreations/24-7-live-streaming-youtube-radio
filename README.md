@@ -87,6 +87,7 @@ radio-prestart (every start)            radio-run (one FFmpeg process, realtime)
 | `radio-status` | Now playing, next four items, songs left in the deck, last finished |
 | `radio-watchdog` | Cron, every minute: restart if the frame counter stalls |
 | `radio-stats` | Write `stream/public/now.json`, a public-safe now/next + stats snapshot for the web page ([docs/web.md](docs/web.md)) |
+| `radio-musicvideo <tracks>` | Make 1080p music videos from random clips with brand bookends and no on-screen text |
 | `radio-medialist <dir>` | Write the Markdown media lists in [`media/`](media/README.md) |
 
 ## Adding media

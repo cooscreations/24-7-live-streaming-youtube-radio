@@ -1,0 +1,129 @@
+#!/usr/bin/env python3
+"""Make a music video for each given track from random station footage.
+
+    radio-musicvideo [--exclude-list FILE] [--out DIR] track.mp3 [track.mp3 ...]
+
+* Soundtrack: the loudness-levelled copy (stream/audio_ready) when it exists, else the original.
+* Picture: 1920x1080 / 30 fps. Brand bookends (the AD_PRIMARY clip from video/ads, e.g. the Coos
+  Creations smoke logo) open and close the video; random clips from video/main fill the middle.
+  Random = OS entropy; no clip is used twice, across all tracks in one run.
+* No on-screen text: no title, artist or video ID.
+* Clips flagged by radio-videocheck (end cards), or listed in --exclude-list, are never used.
+Output: <out>/<Title>.mp4 (default $RADIO_ROOT/musicvideos), plus a .txt edit list of the clips used.
+"""
+import argparse
+import json
+import os
+import random
+import re
+import subprocess
+from pathlib import Path
+
+RNG = random.SystemRandom()
+ROOT = Path(os.environ.get("RADIO_ROOT", Path.home() / "live"))
+W, H, FPS = 1920, 1080, 30
+FILL = f"scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},fps={FPS},setsar=1,format=yuv420p"
+
+
+def probe(p):
+    out = subprocess.run(["ffprobe", "-v", "error", "-show_entries",
+                          "format=duration:format_tags=title:stream=codec_type,width,height",
+                          "-of", "json", str(p)], capture_output=True, text=True, check=True)
+    return json.loads(out.stdout)
+
+
+def duration(p):
+    return float(probe(p)["format"]["duration"])
+
+
+def conf(key, default):
+    try:
+        for line in (ROOT / "radio.conf").read_text().splitlines():
+            if line.startswith(key + "="):
+                return line.split("=", 1)[1].strip().strip('"')
+    except FileNotFoundError:
+        pass
+    return default
+
+
+def landscape_clips(exclude):
+    good = []
+    for p in sorted((ROOT / "video" / "main").glob("*.mp4")):
+        if p.name in exclude:
+            continue
+        v = next((s for s in probe(p)["streams"] if s.get("codec_type") == "video"), {})
+        w, h = v.get("width", 0), v.get("height", 1)
+        if w >= 1280 and 1.6 <= w / h <= 1.9:  # 16:9-ish and at least 720p: fills 1080p cleanly
+            good.append(p)
+    return good
+
+
+def make(track, clips_pool, logo, out_dir):
+    src = Path(track)
+    ready = ROOT / "stream" / "audio_ready" / src.parent.name / src.name
+    audio = ready if ready.exists() and ready.stat().st_mtime >= src.stat().st_mtime else src
+    meta = probe(audio)
+    title = meta["format"].get("tags", {}).get("title") or src.stem
+    dur = float(meta["format"]["duration"])
+    ld = duration(logo)
+    body = dur - 2 * ld
+
+    chosen, total = [], 0.0
+    while total < body and clips_pool:
+        c = clips_pool.pop(RNG.randrange(len(clips_pool)))
+        d = duration(c)
+        chosen.append((c, d))
+        total += d
+    if total < body:
+        raise SystemExit(f"not enough unused footage for {title}")
+    last_len = body - (total - chosen[-1][1])
+
+    inputs, parts = ["-i", str(logo)], []
+    logo_chain = (f"scale=-2:{H},pad={W}:{H}:(ow-iw)/2:(oh-ih)/2:black,fps={FPS},setsar=1,format=yuv420p")
+    parts.append(f"[0:v]{logo_chain},fade=t=in:st=0:d=0.6[v0]")
+    for i, (c, d) in enumerate(chosen, 1):
+        inputs += ["-i", str(c)]
+        trim = f",trim=0:{last_len:.3f},setpts=PTS-STARTPTS" if i == len(chosen) else ""
+        parts.append(f"[{i}:v]{FILL}{trim}[v{i}]")
+    n = len(chosen) + 1
+    inputs += ["-i", str(logo)]
+    parts.append(f"[{n}:v]{logo_chain},fade=t=out:st={ld - 0.8:.3f}:d=0.8[v{n}]")
+    inputs += ["-i", str(audio)]
+    parts.append("".join(f"[v{k}]" for k in range(n + 1)) + f"concat=n={n + 1}:v=1:a=0[v]")
+    parts.append(f"[{n + 1}:a]afade=t=out:st={dur - 1.5:.3f}:d=1.5[a]")
+
+    out_dir.mkdir(parents=True, exist_ok=True)
+    safe = re.sub(r"[^A-Za-z0-9 &'-]+", "", title).strip().replace(" ", "-")
+    out = out_dir / f"Beats-and-Grooves-{safe}.mp4"
+    cmd = ["nice", "-n", "19", "ffmpeg", "-nostdin", "-v", "error", "-y", *inputs,
+           "-filter_complex", ";".join(parts), "-map", "[v]", "-map", "[a]", "-t", f"{dur:.3f}",
+           "-c:v", "libx264", "-preset", "medium", "-crf", "18", "-pix_fmt", "yuv420p", "-threads", "4",
+           "-c:a", "aac", "-b:a", "256k", "-movflags", "+faststart",
+           "-metadata", f"title={title}", "-metadata", "artist=Mark Clulow, Suno.ai", str(out)]
+    subprocess.run(cmd, check=True)
+    with open(out.with_suffix(".txt"), "w") as fh:
+        fh.write(f"{title}\naudio: {audio.name} ({dur:.1f}s)\nbookends: {logo.name} ({ld:.1f}s)\n")
+        for c, d in chosen:
+            fh.write(f"  {c.name}  {d:.1f}s\n")
+    print(f"{out}  ({dur:.0f}s, {len(chosen)} clips)")
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("tracks", nargs="+")
+    ap.add_argument("--exclude-list")
+    ap.add_argument("--out", default=str(ROOT / "musicvideos"))
+    a = ap.parse_args()
+    exclude = set()
+    if a.exclude_list:
+        exclude = {ln.strip() for ln in Path(a.exclude_list).read_text().splitlines() if ln.strip()}
+    primary = conf("AD_PRIMARY", "coos").lower()
+    logo = next(p for p in sorted((ROOT / "video" / "ads").glob("*.mp4")) if primary in p.name.lower())
+    pool = landscape_clips(exclude)
+    print(f"{len(pool)} usable clips; bookend: {logo.name}")
+    for t in a.tracks:
+        make(t, pool, logo, Path(a.out))
+
+
+if __name__ == "__main__":
+    main()
