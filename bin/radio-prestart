@@ -63,6 +63,7 @@ BRAND_EVERY = float(C.get("BRAND_EVERY_MIN", 120)) * 60
 VIDEO_ID_SIZE = float(C.get("VIDEO_ID_SIZE", 15))
 VIDEO_ID_S = float(C.get("VIDEO_ID_SECONDS", 8))
 ICON_PBO = int(C.get("VIDEO_ID_ICON_PBO", 30))
+SAFE_WIDTH = int(C.get("SAFE_WIDTH", 400))
 
 
 # ---------------------------------------------------------------- media probing
@@ -263,21 +264,23 @@ def ass_text(s):
 
 
 def write_ass(items, path):
+    """Song captions, top centre. Kept inside the middle SAFE_WIDTH px so YouTube's vertical (9:16)
+    crop of the 16:9 picture never cuts them; long titles wrap onto a second line."""
     # libass sizes fonts by ascender+descender; x1.21 matches drawtext's em size for Inter.
     ts, as_ = round(TITLE_SIZE * 1.21), round(ARTIST_SIZE * 1.21)
-    rule_y = 36 + round(TITLE_SIZE * 1.21) + 2
+    margin = max(0, (1280 - SAFE_WIDTH) // 2)
     head = f"""[Script Info]
 ScriptType: v4.00+
 PlayResX: 1280
 PlayResY: 720
-WrapStyle: 2
+WrapStyle: 0
 ScaledBorderAndShadow: yes
 
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
-Style: Title,Inter Display Light,{ts},&H00FFFFFF,&H00FFFFFF,&H00000000,&H26000000,0,0,0,0,100,100,0,0,1,0,2,7,0,0,0,1
-Style: Artist,Inter Display ExtraLight,{as_},&H1AFFFFFF,&H1AFFFFFF,&H00000000,&H26000000,0,0,0,0,100,100,0,0,1,0,1,7,0,0,0,1
-Style: Rule,Inter Display Light,10,&H80FFFFFF,&H80FFFFFF,&H00000000,&HFF000000,0,0,0,0,100,100,0,0,1,0,0,7,0,0,0,1
+Style: Title,Inter Display Light,{ts},&H00FFFFFF,&H00FFFFFF,&H00000000,&H26000000,0,0,0,0,100,100,0,0,1,0,2,8,{margin},{margin},28,1
+Style: Artist,Inter Display ExtraLight,{as_},&H1AFFFFFF,&H1AFFFFFF,&H00000000,&H26000000,0,0,0,0,100,100,0,0,1,0,1,8,{margin},{margin},28,1
+Style: Rule,Inter Display Light,12,&H80FFFFFF,&H80FFFFFF,&H00000000,&HFF000000,0,0,0,0,100,100,0,0,1,0,0,8,{margin},{margin},28,1
 
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
@@ -288,9 +291,9 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
             continue
         a, b = ass_time(it["start"]), ass_time(min(it["start"] + TITLE_S, it["end"]))
         f = f"\\fad({FADE_MS},{FADE_MS})"
-        lines.append(f"Dialogue: 0,{a},{b},Title,,0,0,0,,{{{f}\\pos(40,30)}}{ass_text(it['title'])}\n")
-        lines.append(f"Dialogue: 0,{a},{b},Rule,,0,0,0,,{{{f}\\pos(40,{rule_y})\\p1}}m 0 0 l 250 0 l 250 1 l 0 1{{\\p0}}\n")
-        lines.append(f"Dialogue: 0,{a},{b},Artist,,0,0,0,,{{{f}\\pos(42,{rule_y + 5})}}{ass_text(it['artist'])}\n")
+        lines.append(f"Dialogue: 0,{a},{b},Title,,0,0,0,,{{{f}}}{ass_text(it['title'])}"
+                     f"\\N{{\\rRule\\fs6}}\\h\\N{{\\rRule{f}\\p1}}m 0 0 l 200 0 l 200 1 l 0 1{{\\p0}}"
+                     f"\\N{{\\rRule\\fs4}}\\h\\N{{\\rArtist{f}}}{ass_text(it['artist'])}\n")
     path.write_text("".join(lines))
 
 
@@ -365,7 +368,7 @@ def write_video_ids(items, path):
     size = round(VIDEO_ID_SIZE * 1.21)
     show = VIDEO_ID_S
     f = f"\\fad({FADE_MS},{FADE_MS})"
-    pos = "\\an3\\pos(1262,713)"
+    pos = "\\an2\\pos(640,713)"
     head = f"""[Script Info]
 ScriptType: v4.00+
 PlayResX: 1280

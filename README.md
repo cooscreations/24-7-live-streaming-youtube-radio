@@ -15,10 +15,13 @@ without losing its place in the playlist.
 | Music | Shuffled-deck rotation: **every song plays exactly once before any song repeats**, then a fresh shuffle |
 | Exclusives | One Beats & Grooves exclusive **at least every 60 minutes**, preceded by a jingle; exclusives have their own shuffled deck |
 | Jingles | After every 3 songs, in fixed rotation female → male → couple |
-| Song caption | Top-left, title over a hairline over artist, fades in for 0.5 s, 8 s total, thin Inter Display with a soft drop shadow |
-| Video ID | Bottom-right `🎦 203624-921842014`, faint, fades in at the start of every clip for 8 s, then out |
+| Song caption | **Top centre**, inside the vertical-crop safe zone (long titles wrap), title over a hairline over artist, fades in for 0.5 s, 8 s total, thin Inter Display with a soft drop shadow |
+| Video ID | **Bottom centre** `🎦 203624-921842014`, faint, fades in at the start of every clip for 8 s, then out |
 | Social banners | Facebook → Instagram → YouTube lower-thirds, one every 10 min (each platform every 30 min), 70% size |
 | Brand bumpers | **Coos Creations leads**: its logo after every 20 clips (about every 7–8 min) and it wins any clash. Every other own brand in `video/ads` once every 2 hours, staggered (TRC at 0:30, Qualified Helpers at 1:30, …) |
+
+Captions and IDs stay inside the centre 400 px (`SAFE_WIDTH`), so YouTube's vertical 9:16 crop of the
+16:9 stream never cuts them. The social banners are bottom-left and are cropped in the vertical view.
 
 All timings live in `radio.conf` (see [`config/radio.conf.example`](config/radio.conf.example)).
 

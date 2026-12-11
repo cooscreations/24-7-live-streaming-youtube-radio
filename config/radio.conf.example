@@ -18,6 +18,9 @@ EXCLUSIVE_ARTIST=Mark Clulow, Suno.ai
 PROGRAMME_HOURS=6
 
 # --- On-screen text ----------------------------------------------------------
+# Captions (top centre) and video ID (bottom centre) stay inside this centre width in px, so
+# YouTube's vertical 9:16 crop (~405 px of a 1280x720 frame) never cuts them. Long titles wrap.
+SAFE_WIDTH=400
 TITLE_SECONDS=8
 FADE_SECONDS=0.5
 TITLE_SIZE=42
